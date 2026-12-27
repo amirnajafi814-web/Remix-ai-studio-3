@@ -1,0 +1,111 @@
+import { useState } from "react";
+import { Download, Smartphone, X } from "lucide-react";
+import { usePWAInstall } from "../hooks/usePWAInstall";
+
+interface PWAInstallButtonProps {
+  compact?: boolean;
+  showGuideWhenUnavailable?: boolean;
+}
+
+export function PWAInstallButton({
+  compact = false,
+  showGuideWhenUnavailable = false,
+}: PWAInstallButtonProps) {
+  const { isInstallable, isInstalled, isIOS, isAndroid, install } =
+    usePWAInstall();
+  const [showGuide, setShowGuide] = useState(false);
+
+  if (isInstalled) {
+    return null;
+  }
+
+  const canShowDirect = isInstallable;
+  const canShowGuide = isIOS || (showGuideWhenUnavailable && !isInstallable);
+
+  if (!canShowDirect && !canShowGuide) {
+    return null;
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          if (canShowDirect) {
+            void install();
+          } else {
+            setShowGuide(true);
+          }
+        }}
+        title="نصب برنامه روی گوشی یا کامپیوتر"
+        className={
+          compact
+            ? "inline-flex items-center gap-1 p-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            : "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+        }
+      >
+        {canShowDirect ? (
+          <Download className="w-3.5 h-3.5 shrink-0" />
+        ) : (
+          <Smartphone className="w-3.5 h-3.5 shrink-0" />
+        )}
+        {!compact && (canShowDirect ? "نصب برنامه" : "نصب روی گوشی")}
+      </button>
+
+      {showGuide && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="راهنمای نصب برنامه روی گوشی"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
+        >
+          <div className="w-full max-w-sm rounded-xl bg-[#131720] border border-white/[0.1] p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-100">
+                نصب «تدوینگر» روی گوشی (PWA / APK)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="p-1 text-slate-400 hover:text-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {isIOS ? (
+              <p className="text-xs leading-6 text-slate-300">
+                ۱. در مرورگر Safari روی دکمه <strong>Share</strong> بزنید.
+                <br />
+                ۲. گزینه <strong>Add to Home Screen</strong> را انتخاب کنید تا
+                برنامه به‌صورت تمام‌صفحه نصب شود.
+              </p>
+            ) : (
+              <div className="text-xs leading-6 text-slate-300 space-y-2">
+                <p>
+                  <strong>نصب مستقیم در اندروید (مثل ردمی نوت ۱۴):</strong> در
+                  مرورگر Chrome منوی سه‌نقطه بالا را بزنید و گزینه{" "}
+                  <strong>«افزودن به صفحه اصلی» یا «نصب برنامه»</strong> را
+                  انتخاب کنید. برنامه آفلاین کار می‌کند.
+                </p>
+                {isAndroid ? null : (
+                  <p className="text-slate-400 text-[11px]">
+                    برای تبدیل این وب‌اپ به فایل مستقل APK می‌توانید آدرس نسخه
+                    منتشرشده را در ابزارهایی مثل <strong>PWABuilder</strong> یا{" "}
+                    <strong>Bubblewrap</strong> وارد کنید.
+                  </p>
+                )}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowGuide(false)}
+              className="w-full py-2 text-xs font-semibold bg-amber-500 text-[#0B0D11] rounded-lg cursor-pointer"
+            >
+              متوجه شدم
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

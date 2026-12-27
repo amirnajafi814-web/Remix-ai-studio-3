@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix تدوینگر — استودیوی هوشمند تدوین ویدیو",
+  "description": "استودیوی حرفه‌ای تدوین ویدیو با افکت‌های صدا و تصویر، ترنزیشن، میم و دستیار هوشمند برش و حذف خودکار با دستور فارسی.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
