@@ -1,34 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
-  Flame,
+  Film,
   GripHorizontal,
   ImagePlus,
+  Layers,
   ListChecks,
-  Loader2,
+  Maximize2,
+  Minimize2,
   Music2,
   Pause,
   Play,
   Redo2,
   Scissors,
-  SkipBack,
-  SkipForward,
-  SlidersHorizontal,
   Smile,
   Sparkles,
-  Subtitles,
   Trash2,
   Type,
   Undo2,
-  Upload,
   Volume2,
   VolumeX,
   Wand2,
   WifiOff,
+  X,
 } from "lucide-react";
 import { sfxEngine } from "./audio/sfxEngine";
 import { AccountModal } from "./components/AccountModal";
 import { AiDirectorModal } from "./components/AiDirectorModal";
+import { CapCutTimeline } from "./components/CapCutTimeline";
 import { ExportModal } from "./components/ExportModal";
 import { ImageSuggestionModal } from "./components/ImageSuggestionModal";
 import { useAuth } from "./hooks/useAuth";
@@ -41,7 +40,6 @@ import {
 import { ProjectManagerModal } from "./components/ProjectManagerModal";
 import { SegmentsManager } from "./components/SegmentsManager";
 import { SfxCreatorModal } from "./components/SfxCreatorModal";
-import { Timeline } from "./components/Timeline";
 import { TopBar } from "./components/TopBar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { getChannelModeConfig } from "./data/channelModes";
@@ -226,7 +224,8 @@ function getNowClock(): string {
   ).padStart(2, "0")}`;
 }
 
-type MobileSection = "segments" | "timeline" | SidebarTab;
+type DrawerTab = "segments" | SidebarTab;
+type AiSubTab = "ai" | "shorts" | "retention";
 
 export default function App() {
   const [channelMode, setChannelMode] = useState<ChannelModeId>("football");
@@ -265,14 +264,22 @@ export default function App() {
     type: "segment",
     id: "seg-1",
   });
-  const [desktopTab, setDesktopTab] = useState<SidebarTab>("ai");
+  const [desktopDrawerTab, setDesktopDrawerTab] = useState<DrawerTab | null>(null);
+  const [desktopRailKey, setDesktopRailKey] = useState<string | null>(null);
+  const [aiDrawerSubTab, setAiDrawerSubTab] = useState<AiSubTab>("ai");
   const [requestedToolSubTab, setRequestedToolSubTab] = useState<ToolSubTab | null>(null);
-  const [bottomView, setBottomView] = useState<"segments" | "timeline">("timeline");
-  const [mobileSection, setMobileSection] = useState<MobileSection>("segments");
+  const [mobileMode, setMobileMode] = useState<"edit" | "ai">("edit");
+  const [mobileSheetTab, setMobileSheetTab] = useState<DrawerTab | null>(null);
   const [timelineZoom, setTimelineZoom] = useState(1);
   const [skipDeleted, setSkipDeleted] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const [aiBarOpen, setAiBarOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
 
   // Part 1: Optional Google Auth, Cloud Projects & Welcome screen
   const authState = useAuth();
@@ -295,21 +302,21 @@ export default function App() {
   const [injectedHookText, setInjectedHookText] = useState<string | null>(null);
   const [retentionReport, setRetentionReport] = useState<RetentionReport | null>(null);
 
-  // Resizable bottom dock (desktop & mobile)
+  // Resizable bottom dock (desktop CapCut timeline & mobile preview)
   const [desktopDockHeight, setDesktopDockHeight] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem("remix_desktop_dock_h"));
-      return Number.isFinite(saved) && saved >= 200 && saved <= 620 ? saved : 332;
+      return Number.isFinite(saved) && saved >= 200 && saved <= 540 ? saved : 290;
     } catch {
-      return 332;
+      return 290;
     }
   });
   const [mobilePreviewHeight, setMobilePreviewHeight] = useState<number>(() => {
     try {
       const saved = Number(window.localStorage.getItem("remix_mobile_preview_h"));
-      return Number.isFinite(saved) && saved >= 120 && saved <= 420 ? saved : 210;
+      return Number.isFinite(saved) && saved >= 140 && saved <= 400 ? saved : 220;
     } catch {
-      return 210;
+      return 220;
     }
   });
   const dockDragRef = useRef<{ mode: "desktop" | "mobile"; startY: number; startSize: number } | null>(null);
@@ -434,6 +441,9 @@ export default function App() {
   const exportPauseRef = useRef(false);
   const previewDirtyRef = useRef(true);
   const lastPreviewDrawTsRef = useRef(0);
+  const lastUiTimeTsRef = useRef(0);
+  const activeDecoderCountRef = useRef(0);
+  const previewStageRef = useRef<HTMLDivElement>(null);
   const perfProfileRef = useRef<PerformanceProfile>(performanceProfile);
   const mediaRefsRef = useRef<ProjectRecord["mediaRefs"]>(mediaRefs);
   const audioBlobCacheRef = useRef<Map<string, Blob>>(new Map());
@@ -1054,7 +1064,12 @@ export default function App() {
         }
 
         currentTimeRef.current = t;
-        setCurrentTime(t);
+        // Throttle React state updates to ~16fps so the full workspace stays silky-smooth
+        // while the canvas renders smoothly at target fps from currentTimeRef.
+        if (now - lastUiTimeTsRef.current >= 60) {
+          lastUiTimeTsRef.current = now;
+          setCurrentTime(t);
+        }
       }
 
       const canvas = canvasRef.current;
@@ -1088,7 +1103,10 @@ export default function App() {
           }
           pool.pruneUnused(neededKeys);
           const count = pool.getActiveCount();
-          if (count !== activeDecoderCount) setActiveDecoderCount(count);
+          if (count !== activeDecoderCountRef.current) {
+            activeDecoderCountRef.current = count;
+            setActiveDecoderCount(count);
+          }
 
           renderCompositeFrame({
             ctx,
@@ -1602,12 +1620,14 @@ export default function App() {
         ...prev.slice(0, 10),
       ]);
       setQuickPrompt("");
-      setBottomView("segments");
-      setMobileSection("segments");
+      setDesktopDrawerTab("segments");
+      setMobileMode("edit");
+      setMobileSheetTab("segments");
     } catch (err: unknown) {
       setAiError(err instanceof Error ? err.message : "خطا در اجرای دستور تدوین.");
-      setDesktopTab("ai");
-      setMobileSection("ai");
+      setAiDrawerSubTab("ai");
+      setDesktopDrawerTab("ai");
+      setMobileMode("ai");
     } finally {
       setAiLoading(false);
     }
@@ -1736,8 +1756,9 @@ export default function App() {
       const msg = err instanceof Error ? err.message : "خطا در اجرای کارگردان هوشمند.";
       setAiError(msg);
       showToast(msg);
-      setDesktopTab("ai");
-      setMobileSection("ai");
+      setAiDrawerSubTab("ai");
+      setDesktopDrawerTab("ai");
+      setMobileMode("ai");
     } finally {
       setAiDirectorLoading(false);
     }
@@ -2192,8 +2213,9 @@ export default function App() {
   const handleOpenSpeedRamp = (id: string) => {
     setSelection({ type: "segment", id });
     setRequestedToolSubTab("speed");
-    setDesktopTab("tools");
-    setMobileSection("tools");
+    setDesktopDrawerTab("tools");
+    setMobileMode("edit");
+    setMobileSheetTab("tools");
   };
 
   const handleKeepOnlySegment = (id: string) => {
@@ -3649,8 +3671,8 @@ export default function App() {
       const transferred = buildEditorStateFromShort(candidate, { tracks: state.tracks });
       commitState(() => transferred);
       setAspectRatio("9:16");
-      setBottomView("timeline");
-      setMobileSection("timeline");
+      setMobileMode("edit");
+      setMobileSheetTab(null);
       seekTo(candidate.start);
       showToast(`شورت «${candidate.title}» با تمام لایه‌ها به تایم‌لاین ۹:۱۶ منتقل شد.`);
     },
@@ -3666,8 +3688,9 @@ export default function App() {
     onRetentionReportChange: setRetentionReport,
     onSendHookToShorts: (hookText: string) => {
       setInjectedHookText(hookText);
-      setDesktopTab("shorts");
-      setMobileSection("shorts");
+      setAiDrawerSubTab("shorts");
+      setDesktopDrawerTab("shorts");
+      setMobileMode("ai");
       showToast("قلاب انتخابی به سازنده شورتز (AI Shorts) ارسال شد.");
     },
     onApplyIntroPlan: (plan: HookIntroPlan) => {
@@ -3823,13 +3846,196 @@ export default function App() {
     const dy = e.clientY - drag.startY;
     if (drag.mode === "desktop") {
       // Dragging handle UP (negative dy) makes bottom dock taller
-      const next = Math.max(200, Math.min(620, Math.round(drag.startSize - dy)));
+      const next = Math.max(200, Math.min(540, Math.round(drag.startSize - dy)));
       setDesktopDockHeight(next);
     } else {
       // Dragging handle DOWN (positive dy) makes mobile preview taller
-      const next = Math.max(120, Math.min(420, Math.round(drag.startSize + dy)));
+      const next = Math.max(140, Math.min(400, Math.round(drag.startSize + dy)));
       setMobilePreviewHeight(next);
     }
+  };
+
+  const handleToggleFullscreen = () => {
+    try {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen();
+        setIsFullscreen(false);
+      } else if (previewStageRef.current?.requestFullscreen) {
+        void previewStageRef.current.requestFullscreen();
+        setIsFullscreen(true);
+      }
+    } catch {
+      // Fullscreen may be restricted inside some iframes
+    }
+  };
+
+  const openDesktopRail = (tab: DrawerTab, subTool?: ToolSubTab) => {
+    const key = subTool ? `${tab}:${subTool}` : tab;
+    if (subTool) setRequestedToolSubTab(subTool);
+    if (tab === "ai" || tab === "shorts" || tab === "retention") {
+      const isAiOpen =
+        desktopDrawerTab === "ai" ||
+        desktopDrawerTab === "shorts" ||
+        desktopDrawerTab === "retention";
+      if (isAiOpen && !subTool) {
+        setDesktopDrawerTab(null);
+        setDesktopRailKey(null);
+      } else {
+        setDesktopDrawerTab(aiDrawerSubTab);
+        setDesktopRailKey("ai");
+      }
+      return;
+    }
+    if (desktopRailKey === key && desktopDrawerTab === tab) {
+      setDesktopDrawerTab(null);
+      setDesktopRailKey(null);
+    } else {
+      setDesktopDrawerTab(tab);
+      setDesktopRailKey(key);
+    }
+  };
+
+  const openMobileSheet = (tab: DrawerTab, subTool?: ToolSubTab) => {
+    if (subTool) setRequestedToolSubTab(subTool);
+    setMobileMode("edit");
+    setMobileSheetTab((cur) => (cur === tab && !subTool ? null : tab));
+  };
+
+  const sharedTimelineProps = {
+    duration,
+    currentTime,
+    zoom: timelineZoom,
+    skipDeleted,
+    isDemoMode,
+    muted,
+    tracks: state.tracks,
+    segments: state.segments,
+    brollClips: state.videoOverlayClips,
+    audioClips: state.audioClips,
+    animatedOverlays: state.animatedOverlays,
+    fxClips: state.fxClips,
+    transitionClips: state.transitionClips,
+    sfxEvents: state.sfxEvents,
+    memeEvents: state.memeEvents,
+    textOverlays: state.textOverlays,
+    selection,
+    onZoomChange: setTimelineZoom,
+    onZoomFit: handleZoomFit,
+    onSeek: seekTo,
+    onSelect: setSelection,
+    onToggleMute: () => setMuted((m) => !m),
+    onSplitAtPlayhead: handleSplitSelectedAtPlayhead,
+    onToggleDeleteSelected: handleDeleteSelected,
+    onDeleteSelectedPermanent: handleDeleteSelectedPermanent,
+    onDuplicateSelected: handleDuplicateSelected,
+    onClearTrack: handleClearTrack,
+    onToggleSkipDeleted: () => setSkipDeleted((v) => !v),
+    onRestoreAllSegments: handleRestoreAllSegments,
+    onUploadMainVideo: () => fileInputRef.current?.click(),
+    onClearMainVideo: handleClearMainVideo,
+    onUpdateTrack: handleUpdateTrack,
+    onMoveClip: handleMoveClip,
+    onAddAudioTrackFile: () => audioInputRef.current?.click(),
+    onAddBrollClip: handleAddBrollDemoOrUpload,
+    onAddAnimatedOverlay: handleAddAnimatedOverlay,
+    onAddFxClip: handleAddFxClip,
+    onAddTransitionClip: handleAddTransitionClip,
+    onAddQuickText: () => handleAddText("متن جدید", "bold_pop"),
+    onAddQuickMeme: () => handleAddMeme("shocked_cat", "واکنش!"),
+    onAddQuickSfx: () => handleAddSfx("whoosh", "ووش"),
+    onOpenFacecam: () => {
+      if (window.innerWidth >= 1024) {
+        setDesktopDrawerTab("facecam");
+      } else {
+        setMobileMode("edit");
+        setMobileSheetTab("facecam");
+      }
+    },
+    onUpdateSegment: handleUpdateSegment,
+    onUpdateAudioClip: (id: string, patch: Partial<AudioClip>) =>
+      commitState((prev) => ({
+        ...prev,
+        audioClips: (prev.audioClips || []).map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      })),
+    onUpdateBrollClip: (id: string, patch: Partial<OverlayVideoClip>) =>
+      commitState((prev) => ({
+        ...prev,
+        videoOverlayClips: (prev.videoOverlayClips || []).map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      })),
+    onUpdateAnimatedOverlay: (id: string, patch: Partial<AnimatedOverlayClip>) =>
+      commitState((prev) => ({
+        ...prev,
+        animatedOverlays: (prev.animatedOverlays || []).map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      })),
+    onUpdateFxClip: (id: string, patch: Partial<FxLayerClip>) =>
+      commitState((prev) => ({
+        ...prev,
+        fxClips: (prev.fxClips || []).map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      })),
+    onUpdateTransitionClip: (id: string, patch: Partial<TransitionClip>) =>
+      commitState((prev) => ({
+        ...prev,
+        transitionClips: (prev.transitionClips || []).map((c) =>
+          c.id === id ? { ...c, ...patch } : c
+        ),
+      })),
+    onUpdateMemeEvent: (id: string, patch: Partial<MemeEvent>) =>
+      commitState((prev) => ({
+        ...prev,
+        memeEvents: prev.memeEvents.map((m) =>
+          m.id === id ? { ...m, ...patch } : m
+        ),
+      })),
+    onUpdateTextOverlay: handleUpdateText,
+    onUpdateSfxEvent: handleUpdateSfxEvent,
+  };
+
+  const renderSegmentsManager = () => (
+    <SegmentsManager
+      channelMode={channelMode}
+      duration={duration}
+      targetMinutes={targetMinutes}
+      segments={state.segments}
+      selectedSegmentId={selection?.type === "segment" ? selection.id : null}
+      onSelectSegment={(id) => setSelection({ type: "segment", id })}
+      onSeekAndPlay={handleSeekAndPlay}
+      onToggleKeep={handleToggleKeepSegment}
+      onRestoreAll={handleRestoreAllSegments}
+      onAddManualRange={handleAddManualRange}
+      onUpdateCategory={handleUpdateCategory}
+      onUpdateCamMode={handleUpdateCamMode}
+      onOpenSpeedRamp={handleOpenSpeedRamp}
+      onToggleProtect={handleToggleProtectSegment}
+      onMoveSegment={handleMoveSegment}
+      onDuplicateSegment={handleDuplicateSegment}
+      onFreezeFrameSegment={(id) => handleFreezeFrameSegment(id)}
+      onToggleReverseSegment={handleToggleReverseSegment}
+      onReplaceSegmentMedia={handleReplaceSegmentMedia}
+      onRippleDeleteSegment={handleRippleDeleteSegment}
+    />
+  );
+
+  const isDesktopAiDrawer =
+    desktopDrawerTab === "ai" ||
+    desktopDrawerTab === "shorts" ||
+    desktopDrawerTab === "retention";
+
+  const drawerTitleMap: Record<DrawerTab, string> = {
+    segments: "لیست بخش‌ها",
+    ai: "هوش مصنوعی",
+    shorts: "سازنده شورتز",
+    retention: "قلاب و نگه‌داری",
+    facecam: "استودیو فیس‌کم",
+    subtitles: "متن و زیرنویس",
+    tools: "ابزارها، میم و افکت",
   };
 
   const handleDockDragEnd = () => {
@@ -3908,6 +4114,8 @@ export default function App() {
         isDemoMode={isDemoMode}
         keptDurationLabel={formatCompactClock(keptDuration)}
         sourceDurationLabel={formatCompactClock(duration)}
+        aspectRatio={aspectRatio}
+        onChangeAspectRatio={setAspectRatio}
         onUploadClick={() => fileInputRef.current?.click()}
         onClearVideo={handleClearMainVideo}
         onUseDemo={handleUseDemo}
@@ -3927,80 +4135,180 @@ export default function App() {
         }
       />
 
-      {/* Main Responsive Workspace */}
-      <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        {/* Desktop Right Sidebar (Tools & AI) */}
-        <div className="hidden lg:flex h-full shrink-0">
-          <LibrarySidebar
-            activeTab={desktopTab}
-            onChangeTab={setDesktopTab}
-            {...sharedSidebarProps}
-          />
-        </div>
-
-        {/* Center Monitor + Dock */}
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-          {/* Preview Monitor Frame (resizable on mobile) */}
-          <div
-            style={{ height: undefined }}
-            className="shrink-0 lg:flex-1 lg:min-h-[220px] flex flex-col bg-[#080A0E]"
+      {/* CapCut / VN Desktop + Mobile Workspace */}
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#07080B]">
+        {/* Upper Region: Desktop (Rail + Collapsible Drawer + Hero Monitor) | Mobile (Hero Monitor) */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+          {/* Desktop Slim Right CapCut Icon Rail */}
+          <aside
+            aria-label="ابزارهای سریع"
+            className="hidden lg:flex w-[64px] shrink-0 flex-col items-center py-2.5 gap-1 bg-[#0D0F14] border-l border-white/[0.06] select-none overflow-y-auto"
           >
-            {/* Clean Main Video Source Strip (makes uploading & deleting video effortless) */}
-            <div className="shrink-0 px-3 sm:px-4 h-9 flex items-center justify-between gap-2 bg-[#0B0E14] border-b border-white/[0.06] text-[11px]">
-              <div className="min-w-0 flex items-center gap-2">
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    isDemoMode ? "bg-slate-500" : "bg-emerald-400"
+            {(
+              [
+                { id: "segments" as DrawerTab, label: "بخش‌ها", icon: ListChecks },
+                { id: "tools" as DrawerTab, subTool: "presets" as ToolSubTab, label: "ابزار", icon: Layers },
+                { id: "tools" as DrawerTab, subTool: "sfx" as ToolSubTab, label: "صدا", icon: Music2 },
+                { id: "subtitles" as DrawerTab, label: "متن", icon: Type },
+                { id: "tools" as DrawerTab, subTool: "meme" as ToolSubTab, label: "میم", icon: Smile },
+                { id: "facecam" as DrawerTab, label: "فیس‌کم", icon: Camera },
+                { id: "tools" as DrawerTab, subTool: "fx" as ToolSubTab, label: "افکت", icon: Sparkles },
+              ]
+            ).map((item) => {
+              const Icon = item.icon;
+              const itemKey = item.subTool ? `${item.id}:${item.subTool}` : item.id;
+              const isActive =
+                desktopDrawerTab !== null &&
+                (desktopRailKey === itemKey || (!desktopRailKey && desktopDrawerTab === item.id && !item.subTool));
+              return (
+                <button
+                  key={itemKey}
+                  type="button"
+                  data-testid={`desktop-rail-${itemKey.replace(":", "-")}`}
+                  onClick={() => openDesktopRail(item.id, item.subTool)}
+                  className={`w-[52px] h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors cursor-pointer shrink-0 ${
+                    isActive
+                      ? "bg-white/[0.12] text-white"
+                      : "text-slate-400 hover:text-white hover:bg-white/[0.06]"
                   }`}
-                />
-                <span className="truncate font-medium text-slate-200">
-                  {isDemoMode ? "ویدیوی نمونه (آماده برای آپلود ویدیوی اصلی)" : projectName}
-                </span>
-                {sourceVideoSize && !isDemoMode && (
-                  <span className="hidden sm:inline font-mono-num text-[10px] text-slate-500 shrink-0">
-                    {sourceVideoSize.width}×{sourceVideoSize.height}
-                  </span>
-                )}
-              </div>
+                >
+                  <Icon className="w-[18px] h-[18px]" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
 
-              <div className="flex items-center gap-1.5 shrink-0">
+            <div className="w-8 h-px bg-white/[0.08] my-1.5" />
+
+            <button
+              type="button"
+              data-testid="desktop-rail-ai"
+              onClick={() => openDesktopRail("ai")}
+              className={`w-[52px] h-[56px] rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                isDesktopAiDrawer
+                  ? "bg-blue-600/25 text-blue-300 ring-1 ring-blue-500/40"
+                  : "text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
+              }`}
+              title="هوش مصنوعی، شورتز و قلاب"
+            >
+              <Wand2 className="w-[18px] h-[18px]" />
+              <span>AI</span>
+            </button>
+          </aside>
+
+          {/* Desktop Collapsible Drawer (default CLOSED so hero preview & timeline dominate) */}
+          {desktopDrawerTab && (
+            <aside
+              data-testid="desktop-tool-drawer"
+              className="hidden lg:flex w-[340px] xl:w-[360px] shrink-0 flex-col bg-[#10131A] border-l border-white/[0.06] overflow-hidden"
+            >
+              <div className="h-10 shrink-0 px-3 flex items-center justify-between border-b border-white/[0.06] bg-[#0D0F14]">
+                <span className="text-[12px] font-bold text-white">
+                  {isDesktopAiDrawer ? "هوش مصنوعی" : drawerTitleMap[desktopDrawerTab]}
+                </span>
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white/[0.06] hover:bg-amber-500/20 hover:text-amber-200 text-slate-200 cursor-pointer whitespace-nowrap"
+                  onClick={() => setDesktopDrawerTab(null)}
+                  aria-label="بستن پنل"
+                  className="p-1 text-slate-400 hover:text-white rounded-md hover:bg-white/[0.08] cursor-pointer"
                 >
-                  <Upload className="w-3 h-3" />
-                  {isDemoMode ? "آپلود ویدیو" : "تغییر ویدیو"}
+                  <X className="w-4 h-4" />
                 </button>
-                {!isDemoMode && (
-                  <button
-                    type="button"
-                    onClick={handleClearMainVideo}
-                    data-testid="clear-main-video-btn"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 cursor-pointer whitespace-nowrap"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    پاک کردن ویدیو
-                  </button>
+              </div>
+
+              {isDesktopAiDrawer && (
+                <div className="shrink-0 p-2 border-b border-white/[0.06] bg-[#0B0D12]">
+                  <div className="grid grid-cols-3 gap-1 bg-white/[0.04] p-0.5 rounded-lg">
+                    {(
+                      [
+                        { id: "ai", label: "ویرایش" },
+                        { id: "shorts", label: "شورتز" },
+                        { id: "retention", label: "قلاب" },
+                      ] as Array<{ id: AiSubTab; label: string }>
+                    ).map((sub) => (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => {
+                          setAiDrawerSubTab(sub.id);
+                          setDesktopDrawerTab(sub.id);
+                        }}
+                        className={`h-7 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${
+                          desktopDrawerTab === sub.id
+                            ? "bg-blue-600 text-white"
+                            : "text-slate-400 hover:text-white"
+                        }`}
+                      >
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex-1 min-h-0 overflow-hidden">
+                {desktopDrawerTab === "segments" ? (
+                  renderSegmentsManager()
+                ) : (
+                  <LibrarySidebar
+                    activeTab={desktopDrawerTab}
+                    onChangeTab={(t) => {
+                      if (t === "ai" || t === "shorts" || t === "retention") {
+                        setAiDrawerSubTab(t);
+                      }
+                      setDesktopDrawerTab(t);
+                    }}
+                    hideTabs
+                    {...sharedSidebarProps}
+                  />
                 )}
               </div>
-            </div>
+            </aside>
+          )}
 
+          {/* Hero Preview Monitor (Uncluttered CapCut / VN Canvas) */}
+          <section className="flex-1 min-w-0 min-h-0 flex flex-col bg-[#07080B]">
             <div
-              className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-3 overflow-hidden lg:h-auto"
+              ref={previewStageRef}
+              className="relative shrink-0 lg:flex-1 lg:min-h-0 flex items-center justify-center p-2 sm:p-3 lg:p-5 overflow-hidden"
               style={
                 typeof window !== "undefined" && window.innerWidth < 1024
                   ? { height: `${mobilePreviewHeight}px` }
                   : undefined
               }
             >
+              {/* Subtle Video Source Corner Action (Clear button when user uploaded video) */}
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  onClick={handleClearMainVideo}
+                  data-testid="clear-main-video-btn"
+                  className="absolute top-2.5 right-3 z-20 inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-semibold bg-black/65 hover:bg-red-600/85 text-red-200 border border-white/10 backdrop-blur-sm cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  پاک کردن ویدیو
+                </button>
+              )}
+
+              {pendingImageSuggestionsCount > 0 && !imageModalOpen && (
+                <button
+                  type="button"
+                  onClick={() => setImageModalOpen(true)}
+                  className="absolute top-2.5 left-3 z-20 inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-semibold bg-blue-600/85 hover:bg-blue-500 text-white backdrop-blur-sm cursor-pointer"
+                >
+                  <ImagePlus className="w-3 h-3" />
+                  پیشنهاد عکس ({pendingImageSuggestionsCount})
+                </button>
+              )}
+
+              {/* Video Frame */}
               <div
-                className={`relative rounded-xl overflow-hidden border border-white/[0.1] bg-black shadow-2xl ${
+                className={`relative rounded-xl overflow-hidden bg-black shadow-[0_24px_80px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.08] ${
                   aspectRatio === "9:16"
-                    ? "h-[210px] sm:h-[260px] lg:h-full aspect-[9/16]"
+                    ? "h-full max-h-full aspect-[9/16]"
                     : aspectRatio === "1:1"
-                    ? "h-[210px] sm:h-[260px] lg:h-full aspect-square"
-                    : "w-full max-w-[820px] aspect-video max-h-[38vh] lg:max-h-full"
+                    ? "h-full max-h-full aspect-square"
+                    : "w-full max-w-full max-h-full aspect-video lg:w-auto lg:h-full"
                 }`}
               >
                 <canvas
@@ -4008,13 +4316,39 @@ export default function App() {
                   onClick={togglePlay}
                   className="w-full h-full object-contain cursor-pointer block"
                 />
+
+                {/* CapCut-style centered translucent Play overlay when paused */}
+                {!isPlaying && (
+                  <button
+                    type="button"
+                    onClick={togglePlay}
+                    aria-label="پخش ویدیو"
+                    className="absolute inset-0 m-auto w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-transform hover:scale-105 cursor-pointer"
+                  >
+                    <Play className="w-6 h-6 sm:w-7 sm:h-7 fill-current -mr-0.5" />
+                  </button>
+                )}
+
+                {/* Subtle Fullscreen Corner Button */}
+                <button
+                  type="button"
+                  onClick={handleToggleFullscreen}
+                  aria-label="تمام‌صفحه"
+                  className="absolute bottom-2.5 left-2.5 w-8 h-8 rounded-lg bg-black/50 hover:bg-black/75 text-white/90 flex items-center justify-center backdrop-blur-sm cursor-pointer transition-colors"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="w-4 h-4" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
 
-            {/* Clean Transport Bar with finer manual step & speed controls */}
-            <div className="h-11 shrink-0 px-3 sm:px-4 flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0D1016]">
-              <div className="flex items-center gap-1 text-[11px] sm:text-xs font-mono-num min-w-0 shrink-0">
-                <span className="text-amber-400 font-semibold">
+            {/* Slim CapCut Transport Bar */}
+            <div className="h-[42px] shrink-0 px-3 sm:px-5 flex items-center justify-between gap-2 bg-[#090B0E] border-t border-white/[0.06] select-none">
+              <div className="flex items-center gap-1.5 text-[11px] sm:text-[12px] font-mono-num shrink-0">
+                <span className="text-white font-semibold">
                   {formatCompactClock(currentTime)}
                 </span>
                 <span className="text-slate-600">/</span>
@@ -4023,19 +4357,11 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => seekTo(Math.max(0, currentTime - 10))}
-                  className="p-1.5 text-slate-400 hover:text-white rounded-md cursor-pointer"
-                  title="۱۰ ثانیه عقب"
-                >
-                  <SkipForward className="w-4 h-4" />
-                </button>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => seekTo(Math.max(0, currentTime - 1))}
-                  className="hidden sm:inline-flex px-1.5 py-1 text-[10px] font-mono-num text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] rounded cursor-pointer"
+                  className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono-num text-slate-400 hover:text-white cursor-pointer"
                   title="۱ ثانیه عقب"
                 >
                   -1s
@@ -4043,7 +4369,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={togglePlay}
-                  className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-amber-500 hover:bg-amber-400 text-[#0B0D11] cursor-pointer shadow-md"
+                  aria-label={isPlaying ? "توقف" : "پخش"}
+                  className="w-8 h-8 rounded-full bg-white hover:bg-slate-200 text-[#07080B] flex items-center justify-center cursor-pointer transition-colors shadow"
                   title="پخش / توقف (Space)"
                 >
                   {isPlaying ? (
@@ -4055,31 +4382,22 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => seekTo(Math.min(duration, currentTime + 1))}
-                  className="hidden sm:inline-flex px-1.5 py-1 text-[10px] font-mono-num text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] rounded cursor-pointer"
+                  className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-mono-num text-slate-400 hover:text-white cursor-pointer"
                   title="۱ ثانیه جلو"
                 >
                   +1s
                 </button>
-                <button
-                  type="button"
-                  onClick={() => seekTo(Math.min(duration, currentTime + 10))}
-                  className="p-1.5 text-slate-400 hover:text-white rounded-md cursor-pointer"
-                  title="۱۰ ثانیه جلو"
-                >
-                  <SkipBack className="w-4 h-4" />
-                </button>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <select
                   value={String(playbackSpeed)}
                   onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
                   aria-label="سرعت پخش"
-                  title="سرعت پیش‌نمایش"
-                  className="hidden sm:inline-block h-7 px-1.5 text-[11px] font-mono-num bg-white/[0.05] border border-white/[0.08] rounded text-slate-200 cursor-pointer"
+                  className="hidden sm:inline-block h-7 px-1.5 text-[11px] font-mono-num bg-white/[0.05] hover:bg-white/[0.1] rounded-md text-slate-200 cursor-pointer"
                 >
                   {[0.5, 0.75, 1, 1.25, 1.5, 2].map((sp) => (
-                    <option key={sp} value={String(sp)}>
+                    <option key={sp} value={String(sp)} className="bg-[#10131A]">
                       {sp}x
                     </option>
                   ))}
@@ -4088,28 +4406,28 @@ export default function App() {
                   type="button"
                   disabled={historyPast.length === 0}
                   onClick={handleUndo}
-                  className="p-1.5 text-slate-400 hover:text-slate-100 disabled:opacity-30 cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
                   title="واگرد (Ctrl+Z)"
                 >
-                  <Undo2 className="w-3.5 h-3.5" />
+                  <Undo2 className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   disabled={historyFuture.length === 0}
                   onClick={handleRedo}
-                  className="p-1.5 text-slate-400 hover:text-slate-100 disabled:opacity-30 cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-white disabled:opacity-25 cursor-pointer"
                   title="ازنو (Ctrl+Y)"
                 >
-                  <Redo2 className="w-3.5 h-3.5" />
+                  <Redo2 className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setMuted((m) => !m)}
-                  className="p-1.5 text-slate-300 hover:text-amber-400 cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-white cursor-pointer"
                   title={muted ? "وصل صدا" : "قطع صدا"}
                 >
                   {muted ? (
-                    <VolumeX className="w-4 h-4" />
+                    <VolumeX className="w-4 h-4 text-red-400" />
                   ) : (
                     <Volume2 className="w-4 h-4" />
                   )}
@@ -4117,523 +4435,235 @@ export default function App() {
               </div>
             </div>
 
-            {/* Desktop Manual Quick-Edit Bar (clean, zero clutter; AI prompt expands on demand) */}
-            <div className="hidden lg:flex h-10 shrink-0 px-3 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#10141C]">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={handleSplitSelectedAtPlayhead}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-amber-500/20 hover:text-amber-200 text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <Scissors className="w-3.5 h-3.5 text-amber-400" />
-                  برش در زمان فعلی
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddText("متن جدید", "bold_pop")}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <Type className="w-3.5 h-3.5 text-sky-300" />
-                  متن
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddMeme("shocked_cat", "واکنش!")}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <Smile className="w-3.5 h-3.5 text-pink-300" />
-                  میم
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddFxClip("shake")}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-orange-300" />
-                  افکت
-                </button>
-                <button
-                  type="button"
-                  onClick={() => audioInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <Music2 className="w-3.5 h-3.5 text-emerald-300" />
-                  صدا
-                </button>
-                <button
-                  type="button"
-                  disabled={!selection}
-                  onClick={handleDeleteSelectedPermanent}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold bg-red-500/12 hover:bg-red-500/24 text-red-300 border border-red-500/25 disabled:opacity-35 rounded-md cursor-pointer whitespace-nowrap"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  پاک کردن انتخاب
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {pendingImageSuggestionsCount > 0 && !imageModalOpen && (
-                  <button
-                    type="button"
-                    onClick={() => setImageModalOpen(true)}
-                    className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-semibold bg-amber-500/18 hover:bg-amber-500/28 border border-amber-500/40 text-amber-200 rounded-md whitespace-nowrap cursor-pointer"
-                  >
-                    <ImagePlus className="w-3 h-3" />
-                    عکس ({pendingImageSuggestionsCount})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setAiBarOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold rounded-md border cursor-pointer whitespace-nowrap ${
-                    aiBarOpen
-                      ? "bg-amber-500/20 border-amber-500/45 text-amber-300"
-                      : "bg-white/[0.04] border-white/[0.1] text-slate-300 hover:border-amber-500/40"
-                  }`}
-                >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  دستیار AI
-                </button>
-              </div>
+            {/* Mobile Resizable Handle between Preview & CapCut Timeline */}
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="تنظیم اندازه پیش‌نمایش و تایم‌لاین موبایل"
+              data-testid="mobile-dock-resizer"
+              onPointerDown={(e) => handleDockDragStart("mobile", e)}
+              onPointerMove={handleDockDragMove}
+              onPointerUp={handleDockDragEnd}
+              onPointerCancel={handleDockDragEnd}
+              className="lg:hidden h-2 shrink-0 flex items-center justify-center bg-[#090B0E] cursor-ns-resize touch-none"
+            >
+              <div className="w-9 h-0.5 rounded-full bg-white/20" />
             </div>
 
-            {/* Collapsible AI Prompt Bar (hidden by default so manual editing gets maximum screen space) */}
-            {aiBarOpen && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleRunAiEdit(quickPrompt);
-                }}
-                className="hidden lg:flex h-11 shrink-0 px-3 items-center gap-2 border-t border-white/[0.06] bg-[#131722]"
-              >
-                <button
-                  type="button"
-                  disabled={aiLoading}
-                  onClick={() =>
-                    void handleRunAiEdit(
-                      `این ویدیو (${activeModeConfig.name}) را به یک ویدیوی جذاب حدود ${targetMinutes} دقیقه‌ای خلاصه کن با تمرکز روی لحظات کلیدی و رمپ سرعت مناسب.`
-                    )
-                  }
-                  className="h-7 px-2.5 text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45"
-                >
-                  خلاصه {targetMinutes} دقیقه‌ای
-                </button>
-                <input
-                  type="text"
-                  value={quickPrompt}
-                  onChange={(e) => setQuickPrompt(e.target.value)}
-                  placeholder={activeModeConfig.aiPromptPlaceholder}
-                  className="flex-1 min-w-0 h-7 px-3 text-xs bg-[#171B24] border border-white/[0.08] rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/70"
-                />
-                <button
-                  type="submit"
-                  disabled={aiLoading || !quickPrompt.trim()}
-                  className="inline-flex items-center gap-1 h-7 px-3 text-[11px] font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-[#0B0D11] rounded-md whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {aiLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Wand2 className="w-3.5 h-3.5" />
-                  )}
-                  اجرا
-                </button>
-              </form>
-            )}
-          </div>
+            {/* Mobile Lower Region: CapCut Timeline (Edit Mode) OR AI Suite (AI Mode) */}
+            <div className="lg:hidden flex-1 min-h-0 flex flex-col overflow-hidden">
+              {mobileMode === "ai" ? (
+                <div className="flex-1 min-h-0 flex flex-col bg-[#0D0F14] overflow-hidden">
+                  <div className="shrink-0 p-2 border-b border-white/[0.06]">
+                    <div className="grid grid-cols-3 gap-1 bg-white/[0.05] p-0.5 rounded-lg">
+                      {(
+                        [
+                          { id: "ai", label: "ویرایش AI" },
+                          { id: "shorts", label: "شورتز ساز" },
+                          { id: "retention", label: "قلاب و ریتم" },
+                        ] as Array<{ id: AiSubTab; label: string }>
+                      ).map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setAiDrawerSubTab(sub.id)}
+                          className={`h-8 text-[11px] font-semibold rounded-md cursor-pointer transition-colors ${
+                            aiDrawerSubTab === sub.id
+                              ? "bg-blue-600 text-white"
+                              : "text-slate-400 hover:text-white"
+                          }`}
+                        >
+                          {sub.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    <LibrarySidebar
+                      activeTab={aiDrawerSubTab}
+                      onChangeTab={(t) => {
+                        if (t === "ai" || t === "shorts" || t === "retention") {
+                          setAiDrawerSubTab(t);
+                        }
+                      }}
+                      hideTabs
+                      {...sharedSidebarProps}
+                    />
+                  </div>
+                </div>
+              ) : mobileSheetTab ? (
+                <div className="flex-1 min-h-0 flex flex-col bg-[#0D0F14] overflow-hidden">
+                  <div className="h-9 shrink-0 px-3 flex items-center justify-between border-b border-white/[0.06] bg-[#10131A]">
+                    <span className="text-[12px] font-bold text-white">
+                      {drawerTitleMap[mobileSheetTab]}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMobileSheetTab(null)}
+                      aria-label="بستن پنل"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] text-slate-300 bg-white/[0.07] rounded-md cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      بستن
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0 overflow-hidden">
+                    {mobileSheetTab === "segments" ? (
+                      renderSegmentsManager()
+                    ) : (
+                      <LibrarySidebar
+                        activeTab={mobileSheetTab}
+                        onChangeTab={(t) => setMobileSheetTab(t)}
+                        hideTabs
+                        {...sharedSidebarProps}
+                      />
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <CapCutTimeline {...sharedTimelineProps} />
+              )}
 
-          {/* Desktop Resizable Splitter Handle */}
-          <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="تنظیم ارتفاع بخش پایین و تایم‌لاین"
-            data-testid="desktop-dock-resizer"
-            onPointerDown={(e) => handleDockDragStart("desktop", e)}
-            onPointerMove={handleDockDragMove}
-            onPointerUp={handleDockDragEnd}
-            onPointerCancel={handleDockDragEnd}
-            className="hidden lg:flex h-2 shrink-0 items-center justify-center bg-[#0D1016] hover:bg-amber-500/20 border-t border-white/[0.08] cursor-ns-resize touch-none transition-colors group"
-          >
-            <GripHorizontal className="w-4 h-3 text-slate-600 group-hover:text-amber-300" />
-          </div>
-
-          {/* Desktop Bottom Dock: Switch cleanly between Segments List & Timeline */}
-          <div
-            style={{ height: `${desktopDockHeight}px` }}
-            data-testid="desktop-bottom-dock"
-            className="hidden lg:flex flex-col shrink-0 bg-[#0D1016] min-h-0"
-          >
-            <div className="h-9 shrink-0 px-3 flex items-center justify-between border-b border-white/[0.07] bg-[#11141B]">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setBottomView("segments")}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                    bottomView === "segments"
-                      ? "bg-amber-500/15 text-amber-300"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  <ListChecks className="w-3.5 h-3.5" />
-                  لیست بخش‌ها (حذف و بازگردانی)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBottomView("timeline")}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md cursor-pointer ${
-                    bottomView === "timeline"
-                      ? "bg-amber-500/15 text-amber-300"
-                      : "text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  تایم‌لاین
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1 bg-white/[0.04] p-0.5 rounded">
-                {(["16:9", "9:16", "1:1"] as AspectRatio[]).map((r) => (
+              {/* CapCut Mobile Horizontal Scrollable Tool Strip */}
+              {mobileMode === "edit" && (
+                <div className="h-[54px] shrink-0 flex items-center overflow-x-auto bg-[#0B0D12] border-t border-white/[0.06] px-1 gap-0.5 select-none">
                   <button
-                    key={r}
                     type="button"
-                    onClick={() => setAspectRatio(r)}
-                    className={`px-2 py-0.5 text-[10px] font-mono-num rounded cursor-pointer ${
-                      aspectRatio === r
-                        ? "bg-amber-500 text-[#0B0D11] font-semibold"
-                        : "text-slate-400 hover:text-slate-100"
+                    onClick={handleSplitSelectedAtPlayhead}
+                    className="min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] text-slate-200 hover:bg-white/[0.06] rounded-lg cursor-pointer shrink-0"
+                  >
+                    <Scissors className="w-4 h-4" />
+                    <span>برش</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMobileSheet("tools", "sfx")}
+                    className="min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] text-slate-200 hover:bg-white/[0.06] rounded-lg cursor-pointer shrink-0"
+                  >
+                    <Music2 className="w-4 h-4" />
+                    <span>صدا</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMobileSheet("subtitles")}
+                    className={`min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] rounded-lg cursor-pointer shrink-0 ${
+                      mobileSheetTab === "subtitles" ? "text-blue-400 bg-white/[0.06]" : "text-slate-200"
                     }`}
                   >
-                    {r}
+                    <Type className="w-4 h-4" />
+                    <span>متن</span>
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex-1 min-h-0 overflow-hidden">
-              {bottomView === "segments" ? (
-                <SegmentsManager
-                  channelMode={channelMode}
-                  duration={duration}
-                  targetMinutes={targetMinutes}
-                  segments={state.segments}
-                  selectedSegmentId={
-                    selection?.type === "segment" ? selection.id : null
-                  }
-                  onSelectSegment={(id) => setSelection({ type: "segment", id })}
-                  onSeekAndPlay={handleSeekAndPlay}
-                  onToggleKeep={handleToggleKeepSegment}
-                  onRestoreAll={handleRestoreAllSegments}
-                  onAddManualRange={handleAddManualRange}
-                  onUpdateCategory={handleUpdateCategory}
-                  onUpdateCamMode={handleUpdateCamMode}
-                  onOpenSpeedRamp={handleOpenSpeedRamp}
-                  onToggleProtect={handleToggleProtectSegment}
-                  onMoveSegment={handleMoveSegment}
-                  onDuplicateSegment={handleDuplicateSegment}
-                  onFreezeFrameSegment={(id) => handleFreezeFrameSegment(id)}
-                  onToggleReverseSegment={handleToggleReverseSegment}
-                  onReplaceSegmentMedia={handleReplaceSegmentMedia}
-                  onRippleDeleteSegment={handleRippleDeleteSegment}
-                />
-              ) : (
-                <Timeline
-                  duration={duration}
-                  currentTime={currentTime}
-                  zoom={timelineZoom}
-                  skipDeleted={skipDeleted}
-                  canUndo={historyPast.length > 0}
-                  canRedo={historyFuture.length > 0}
-                  proxyActive={Boolean(proxySettings.enabled && mainProxyUrl)}
-                  tracks={state.tracks}
-                  segments={state.segments}
-                  brollClips={state.videoOverlayClips}
-                  audioClips={state.audioClips}
-                  animatedOverlays={state.animatedOverlays}
-                  fxClips={state.fxClips}
-                  transitionClips={state.transitionClips}
-                  sfxEvents={state.sfxEvents}
-                  memeEvents={state.memeEvents}
-                  textOverlays={state.textOverlays}
-                  selection={selection}
-                  onZoomChange={setTimelineZoom}
-                  onSeek={seekTo}
-                  onSelect={setSelection}
-                  onUndo={handleUndo}
-                  onRedo={handleRedo}
-                  onSplitAtPlayhead={handleSplitSelectedAtPlayhead}
-                  onToggleDeleteSelected={handleDeleteSelected}
-                  onDeleteSelectedPermanent={handleDeleteSelectedPermanent}
-                  onDuplicateSelected={handleDuplicateSelected}
-                  onZoomFit={handleZoomFit}
-                  onClearTrack={handleClearTrack}
-                  onKeepOnlySelected={() => {
-                    if (selection?.type === "segment") {
-                      handleKeepOnlySegment(selection.id);
-                    }
-                  }}
-                  onToggleSkipDeleted={() => setSkipDeleted((v) => !v)}
-                  onRestoreAllSegments={handleRestoreAllSegments}
-                  onUpdateTrack={handleUpdateTrack}
-                  onReorderTrack={handleReorderTrack}
-                  onMoveClip={handleMoveClip}
-                  onAddAudioTrackFile={() => audioInputRef.current?.click()}
-                  onAddBrollClip={handleAddBrollDemoOrUpload}
-                  onUploadBrollFile={() => brollInputRef.current?.click()}
-                  onAddAnimatedOverlay={handleAddAnimatedOverlay}
-                  onAddFxClip={handleAddFxClip}
-                  onAddTransitionClip={handleAddTransitionClip}
-                  onAddQuickText={() => handleAddText("متن جدید", "bold_pop")}
-                  onAddQuickMeme={() => handleAddMeme("shocked_cat", "واکنش!")}
-                  onAddQuickSfx={() => handleAddSfx("whoosh", "ووش")}
-                  onUpdateAudioClip={(id, patch) =>
-                    commitState((prev) => ({
-                      ...prev,
-                      audioClips: (prev.audioClips || []).map((c) =>
-                        c.id === id ? { ...c, ...patch } : c
-                      ),
-                    }))
-                  }
-                  onUpdateBrollClip={(id, patch) =>
-                    commitState((prev) => ({
-                      ...prev,
-                      videoOverlayClips: (prev.videoOverlayClips || []).map((c) =>
-                        c.id === id ? { ...c, ...patch } : c
-                      ),
-                    }))
-                  }
-                  onUpdateAnimatedOverlay={(id, patch) =>
-                    commitState((prev) => ({
-                      ...prev,
-                      animatedOverlays: (prev.animatedOverlays || []).map((c) =>
-                        c.id === id ? { ...c, ...patch } : c
-                      ),
-                    }))
-                  }
-                  onUpdateFxClip={(id, patch) =>
-                    commitState((prev) => ({
-                      ...prev,
-                      fxClips: (prev.fxClips || []).map((c) =>
-                        c.id === id ? { ...c, ...patch } : c
-                      ),
-                    }))
-                  }
-                  onUpdateTransitionClip={(id, patch) =>
-                    commitState((prev) => ({
-                      ...prev,
-                      transitionClips: (prev.transitionClips || []).map((c) =>
-                        c.id === id ? { ...c, ...patch } : c
-                      ),
-                    }))
-                  }
-                  onUpdateMemeEvent={(id, patch) =>
-                    commitState((prev) => ({
-                      ...prev,
-                      memeEvents: prev.memeEvents.map((m) =>
-                        m.id === id ? { ...m, ...patch } : m
-                      ),
-                    }))
-                  }
-                  onUpdateTextOverlay={handleUpdateText}
-                  onUpdateSegment={handleUpdateSegment}
-                  onUpdateSfxEvent={handleUpdateSfxEvent}
-                  onOpenProxyManager={() => {
-                    void refreshProxyDiskUsage();
-                    setProjectModalOpen(true);
-                  }}
-                />
+                  <button
+                    type="button"
+                    onClick={() => openMobileSheet("tools", "meme")}
+                    className="min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] text-slate-200 hover:bg-white/[0.06] rounded-lg cursor-pointer shrink-0"
+                  >
+                    <Smile className="w-4 h-4" />
+                    <span>میم</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMobileSheet("facecam")}
+                    className={`min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] rounded-lg cursor-pointer shrink-0 ${
+                      mobileSheetTab === "facecam" ? "text-blue-400 bg-white/[0.06]" : "text-slate-200"
+                    }`}
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>فیس‌کم</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMobileSheet("tools", "fx")}
+                    className={`min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] rounded-lg cursor-pointer shrink-0 ${
+                      mobileSheetTab === "tools" ? "text-blue-400 bg-white/[0.06]" : "text-slate-200"
+                    }`}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>افکت</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openMobileSheet("segments")}
+                    className={`min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] rounded-lg cursor-pointer shrink-0 ${
+                      mobileSheetTab === "segments" ? "text-blue-400 bg-white/[0.06]" : "text-slate-200"
+                    }`}
+                  >
+                    <ListChecks className="w-4 h-4" />
+                    <span>بخش‌ها</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!selection}
+                    onClick={handleDeleteSelectedPermanent}
+                    className="min-w-[58px] h-full flex flex-col items-center justify-center gap-1 text-[10px] text-red-400 disabled:opacity-30 rounded-lg cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>حذف</span>
+                  </button>
+                </div>
               )}
             </div>
-          </div>
+          </section>
+        </div>
 
-          {/* Mobile Resizable Splitter Handle */}
-          <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="تنظیم اندازه پیش‌نمایش و پنل پایین در موبایل"
-            data-testid="mobile-dock-resizer"
-            onPointerDown={(e) => handleDockDragStart("mobile", e)}
-            onPointerMove={handleDockDragMove}
-            onPointerUp={handleDockDragEnd}
-            onPointerCancel={handleDockDragEnd}
-            className="lg:hidden h-3 shrink-0 flex items-center justify-center bg-[#11141B] border-t border-white/[0.08] cursor-ns-resize touch-none"
-          >
-            <div className="w-10 h-1 rounded-full bg-white/25" />
-          </div>
+        {/* Desktop Full-Width Splitter Handle */}
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="تنظیم ارتفاع تایم‌لاین دسکتاپ"
+          data-testid="desktop-dock-resizer"
+          onPointerDown={(e) => handleDockDragStart("desktop", e)}
+          onPointerMove={handleDockDragMove}
+          onPointerUp={handleDockDragEnd}
+          onPointerCancel={handleDockDragEnd}
+          className="hidden lg:flex h-2 shrink-0 items-center justify-center bg-[#090B0E] hover:bg-blue-500/20 border-t border-white/[0.07] cursor-ns-resize touch-none transition-colors group"
+        >
+          <GripHorizontal className="w-4 h-3 text-slate-600 group-hover:text-blue-400" />
+        </div>
 
-          {/* Mobile Active Section Panel */}
-          <div className="flex-1 min-h-0 lg:hidden overflow-hidden border-t border-white/[0.08]">
-            {mobileSection === "segments" ? (
-              <SegmentsManager
-                channelMode={channelMode}
-                duration={duration}
-                targetMinutes={targetMinutes}
-                segments={state.segments}
-                selectedSegmentId={
-                  selection?.type === "segment" ? selection.id : null
-                }
-                onSelectSegment={(id) => setSelection({ type: "segment", id })}
-                onSeekAndPlay={handleSeekAndPlay}
-                onToggleKeep={handleToggleKeepSegment}
-                onRestoreAll={handleRestoreAllSegments}
-                onAddManualRange={handleAddManualRange}
-                onUpdateCategory={handleUpdateCategory}
-                onUpdateCamMode={handleUpdateCamMode}
-                onOpenSpeedRamp={handleOpenSpeedRamp}
-                onToggleProtect={handleToggleProtectSegment}
-                onMoveSegment={handleMoveSegment}
-                onDuplicateSegment={handleDuplicateSegment}
-                onFreezeFrameSegment={(id) => handleFreezeFrameSegment(id)}
-                onToggleReverseSegment={handleToggleReverseSegment}
-                onReplaceSegmentMedia={handleReplaceSegmentMedia}
-                onRippleDeleteSegment={handleRippleDeleteSegment}
-              />
-            ) : mobileSection === "timeline" ? (
-              <Timeline
-                duration={duration}
-                currentTime={currentTime}
-                zoom={timelineZoom}
-                skipDeleted={skipDeleted}
-                canUndo={historyPast.length > 0}
-                canRedo={historyFuture.length > 0}
-                proxyActive={Boolean(proxySettings.enabled && mainProxyUrl)}
-                tracks={state.tracks}
-                segments={state.segments}
-                brollClips={state.videoOverlayClips}
-                audioClips={state.audioClips}
-                animatedOverlays={state.animatedOverlays}
-                fxClips={state.fxClips}
-                transitionClips={state.transitionClips}
-                sfxEvents={state.sfxEvents}
-                memeEvents={state.memeEvents}
-                textOverlays={state.textOverlays}
-                selection={selection}
-                onZoomChange={setTimelineZoom}
-                onSeek={seekTo}
-                onSelect={setSelection}
-                onUndo={handleUndo}
-                onRedo={handleRedo}
-                onSplitAtPlayhead={handleSplitSelectedAtPlayhead}
-                onToggleDeleteSelected={handleDeleteSelected}
-                onDeleteSelectedPermanent={handleDeleteSelectedPermanent}
-                onDuplicateSelected={handleDuplicateSelected}
-                onZoomFit={handleZoomFit}
-                onClearTrack={handleClearTrack}
-                onKeepOnlySelected={() => {
-                  if (selection?.type === "segment") {
-                    handleKeepOnlySegment(selection.id);
-                  }
-                }}
-                onToggleSkipDeleted={() => setSkipDeleted((v) => !v)}
-                onRestoreAllSegments={handleRestoreAllSegments}
-                onUpdateTrack={handleUpdateTrack}
-                onReorderTrack={handleReorderTrack}
-                onMoveClip={handleMoveClip}
-                onAddAudioTrackFile={() => audioInputRef.current?.click()}
-                onAddBrollClip={handleAddBrollDemoOrUpload}
-                onUploadBrollFile={() => brollInputRef.current?.click()}
-                onAddAnimatedOverlay={handleAddAnimatedOverlay}
-                onAddFxClip={handleAddFxClip}
-                onAddTransitionClip={handleAddTransitionClip}
-                onAddQuickText={() => handleAddText("متن جدید", "bold_pop")}
-                onAddQuickMeme={() => handleAddMeme("shocked_cat", "واکنش!")}
-                onAddQuickSfx={() => handleAddSfx("whoosh", "ووش")}
-                onUpdateAudioClip={(id, patch) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    audioClips: (prev.audioClips || []).map((c) =>
-                      c.id === id ? { ...c, ...patch } : c
-                    ),
-                  }))
-                }
-                onUpdateBrollClip={(id, patch) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    videoOverlayClips: (prev.videoOverlayClips || []).map((c) =>
-                      c.id === id ? { ...c, ...patch } : c
-                    ),
-                  }))
-                }
-                onUpdateAnimatedOverlay={(id, patch) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    animatedOverlays: (prev.animatedOverlays || []).map((c) =>
-                      c.id === id ? { ...c, ...patch } : c
-                    ),
-                  }))
-                }
-                onUpdateFxClip={(id, patch) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    fxClips: (prev.fxClips || []).map((c) =>
-                      c.id === id ? { ...c, ...patch } : c
-                    ),
-                  }))
-                }
-                onUpdateTransitionClip={(id, patch) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    transitionClips: (prev.transitionClips || []).map((c) =>
-                      c.id === id ? { ...c, ...patch } : c
-                    ),
-                  }))
-                }
-                onUpdateMemeEvent={(id, patch) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    memeEvents: prev.memeEvents.map((m) =>
-                      m.id === id ? { ...m, ...patch } : m
-                    ),
-                  }))
-                }
-                onUpdateTextOverlay={handleUpdateText}
-                onUpdateSegment={handleUpdateSegment}
-                onUpdateSfxEvent={handleUpdateSfxEvent}
-                onOpenProxyManager={() => {
-                  void refreshProxyDiskUsage();
-                  setProjectModalOpen(true);
-                }}
-              />
-            ) : (
-              <LibrarySidebar
-                activeTab={mobileSection}
-                onChangeTab={(t) => setMobileSection(t)}
-                hideTabs
-                {...sharedSidebarProps}
-              />
-            )}
-          </div>
+        {/* Desktop Full-Width Bottom CapCut Filmstrip Timeline */}
+        <div
+          style={{ height: `${desktopDockHeight}px` }}
+          data-testid="desktop-bottom-dock"
+          className="hidden lg:flex w-full flex-col shrink-0 bg-[#090B0E] min-h-0"
+        >
+          <CapCutTimeline {...sharedTimelineProps} />
         </div>
       </main>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="lg:hidden h-[58px] shrink-0 flex items-stretch overflow-x-auto bg-[#0F1219] border-t border-white/[0.09] px-1 gap-0.5">
-        {(
-          [
-            { id: "segments", label: "بخش‌ها", icon: ListChecks },
-            { id: "timeline", label: "تایم‌لاین", icon: SlidersHorizontal },
-            { id: "shorts", label: "شورتز", icon: Scissors },
-            { id: "retention", label: "قلاب", icon: Flame },
-            { id: "ai", label: "هوشمند", icon: Wand2 },
-            { id: "facecam", label: "فیس‌کم", icon: Camera },
-            { id: "subtitles", label: "متن", icon: Subtitles },
-            { id: "tools", label: "افکت‌ها", icon: Sparkles },
-          ] as Array<{ id: MobileSection; label: string; icon: typeof Wand2 }>
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = mobileSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setMobileSection(item.id)}
-              className={`flex-1 min-w-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors shrink-0 ${
-                active ? "text-amber-400" : "text-slate-400"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span className="whitespace-nowrap">{item.label}</span>
-            </button>
-          );
-        })}
+      {/* CapCut Mobile Bottom 2-Mode Switcher (matches reference screenshot!) */}
+      <nav
+        aria-label="حالت اصلی ادیتور"
+        className="lg:hidden h-[56px] shrink-0 grid grid-cols-2 bg-[#07080B] border-t border-white/[0.08] p-1.5 gap-1.5 select-none"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMode("edit");
+            setMobileSheetTab(null);
+          }}
+          className={`rounded-xl flex items-center justify-center gap-2 text-[13px] font-bold transition-colors cursor-pointer ${
+            mobileMode === "edit"
+              ? "bg-white/[0.1] text-white"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          <Film className="w-4 h-4" />
+          <span>ادیت ویدیو</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileMode("ai")}
+          className={`relative rounded-xl flex items-center justify-center gap-2 text-[13px] font-bold transition-colors cursor-pointer ${
+            mobileMode === "ai"
+              ? "bg-blue-600/25 text-blue-300 ring-1 ring-blue-500/40"
+              : "text-slate-400 hover:text-white"
+          }`}
+        >
+          <Wand2 className="w-4 h-4 text-blue-400" />
+          <span>هوش مصنوعی</span>
+        </button>
       </nav>
 
       {showWelcome && (

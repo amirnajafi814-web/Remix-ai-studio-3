@@ -1,4 +1,13 @@
-import { Cloud, Database, Download, Film, Save, Trash2, Upload, UserCheck } from "lucide-react";
+import {
+  Cloud,
+  Database,
+  Download,
+  Save,
+  Trash2,
+  Upload,
+  UserCheck,
+} from "lucide-react";
+import type { AspectRatio } from "../types/editor";
 import { PWAInstallButton } from "./PWAInstallButton";
 
 interface TopBarProps {
@@ -6,6 +15,8 @@ interface TopBarProps {
   isDemoMode: boolean;
   keptDurationLabel: string;
   sourceDurationLabel: string;
+  aspectRatio: AspectRatio;
+  onChangeAspectRatio: (ratio: AspectRatio) => void;
   onUploadClick: () => void;
   onClearVideo?: () => void;
   onUseDemo: () => void;
@@ -22,9 +33,10 @@ export function TopBar({
   isDemoMode,
   keptDurationLabel,
   sourceDurationLabel,
+  aspectRatio,
+  onChangeAspectRatio,
   onUploadClick,
   onClearVideo,
-  onUseDemo,
   onSaveProject,
   onOpenProjectManager,
   onOpenAccount,
@@ -33,135 +45,139 @@ export function TopBar({
   signedInLabel,
 }: TopBarProps) {
   return (
-    <header className="h-[52px] shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 bg-[#0F1219] border-b border-white/[0.08] overflow-hidden">
-      {/* Zone 1: Brand */}
-      <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-50 whitespace-nowrap shrink-0">
-        تدوینگر
-      </span>
+    <header className="h-[48px] shrink-0 flex items-center justify-between gap-3 px-3 sm:px-4 bg-[#0D0F14] border-b border-white/[0.06] select-none">
+      {/* Zone 1: Brand + Clean Project Controls */}
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="text-[15px] sm:text-base font-extrabold tracking-tight text-white whitespace-nowrap shrink-0">
+          تدوینگر
+        </span>
 
-      {/* Zone 2: Clean single-line actions (desktop) */}
-      <nav className="hidden md:flex items-center gap-4 text-[13px] font-medium text-slate-300 min-w-0">
+        <button
+          type="button"
+          onClick={onOpenProjectManager}
+          className="hidden md:inline-flex items-center gap-1.5 text-[12px] text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[200px]"
+          title="مدیریت پروژه و بکاپ"
+        >
+          <Database className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{projectName}</span>
+        </button>
+
+        <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-mono-num text-slate-500 whitespace-nowrap shrink-0">
+          <span className="text-slate-300">{keptDurationLabel}</span>
+          <span>/</span>
+          <span>{sourceDurationLabel}</span>
+        </span>
+      </div>
+
+      {/* Zone 2: Minimal Typography Actions (Desktop) */}
+      <nav className="hidden lg:flex items-center gap-4 text-[12px] font-medium text-slate-300 min-w-0">
         <button
           type="button"
           onClick={onUploadClick}
-          className="inline-flex items-center gap-1.5 hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Upload className="w-4 h-4" />
-          آپلود ویدیو
+          <Upload className="w-3.5 h-3.5 text-sky-400" />
+          {isDemoMode ? "آپلود ویدیو" : "تغییر ویدیو"}
         </button>
 
         {!isDemoMode && onClearVideo && (
           <button
             type="button"
             onClick={onClearVideo}
-            className="inline-flex items-center gap-1.5 text-red-300 hover:text-red-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-red-400 hover:text-red-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="پاک کردن ویدیوی آپلودشده"
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-3.5 h-3.5" />
             پاک کردن ویدیو
-          </button>
-        )}
-
-        {!isDemoMode && (
-          <button
-            type="button"
-            onClick={onUseDemo}
-            className="inline-flex items-center gap-1.5 hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Film className="w-4 h-4" />
-            نمونه
           </button>
         )}
 
         <button
           type="button"
           onClick={onSaveProject}
-          className="inline-flex items-center gap-1.5 hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Save className="w-4 h-4" />
+          <Save className="w-3.5 h-3.5" />
           {savedNotice ? "ذخیره شد" : "ذخیره"}
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenProjectManager}
-          className="inline-flex items-center gap-1.5 hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Database className="w-4 h-4" />
-          پروژه
         </button>
 
         <button
           type="button"
           onClick={onOpenAccount}
           className={`inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            signedInLabel ? "text-emerald-300 hover:text-emerald-200" : "hover:text-sky-300"
+            signedInLabel ? "text-emerald-400 hover:text-emerald-300" : "hover:text-sky-300"
           }`}
         >
-          {signedInLabel ? <UserCheck className="w-4 h-4" /> : <Cloud className="w-4 h-4" />}
-          <span className="max-w-[110px] truncate">{signedInLabel || "حساب ابری"}</span>
+          {signedInLabel ? <UserCheck className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
+          <span className="max-w-[100px] truncate">{signedInLabel || "حساب ابری"}</span>
         </button>
-
-        <span className="hidden xl:inline-flex items-center text-xs text-slate-500 whitespace-nowrap shrink-0 truncate max-w-[220px]">
-          <span className="truncate">{projectName}</span>
-          <span aria-hidden="true" className="mx-2">·</span>
-          <span className="font-mono-num text-emerald-400">{keptDurationLabel}</span>
-          <span className="mx-1 text-slate-600">/</span>
-          <span className="font-mono-num text-slate-400">{sourceDurationLabel}</span>
-        </span>
       </nav>
 
-      {/* Zone 3: Mobile-safe compact actions + Install + Export CTA */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      {/* Zone 3: Ratio + Mobile Actions + CapCut Export CTA */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="hidden md:flex items-center bg-white/[0.05] rounded-md p-0.5">
+          {(["16:9", "9:16", "1:1"] as AspectRatio[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => onChangeAspectRatio(r)}
+              className={`px-2 py-0.5 text-[10px] font-mono-num rounded cursor-pointer transition-colors ${
+                aspectRatio === r
+                  ? "bg-white/15 text-white font-semibold"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+
         <div className="hidden md:flex">
           <PWAInstallButton />
         </div>
         <div className="md:hidden">
           <PWAInstallButton compact />
         </div>
+
         <button
           type="button"
           onClick={onOpenAccount}
-          aria-label="حساب کاربری و پروژه‌های ابری"
-          className={`md:hidden inline-flex items-center gap-1 p-2 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+          aria-label="حساب ابری"
+          className={`lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg cursor-pointer ${
             signedInLabel
               ? "text-emerald-300 bg-emerald-500/15"
-              : "text-slate-200 bg-white/[0.07] hover:bg-white/[0.12]"
+              : "text-slate-300 bg-white/[0.06] hover:bg-white/[0.12]"
           }`}
         >
           {signedInLabel ? <UserCheck className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
         </button>
-        <button
-          type="button"
-          onClick={onOpenProjectManager}
-          aria-label="مدیریت پروژه و بکاپ"
-          className="md:hidden inline-flex items-center gap-1 p-2 text-xs font-medium text-slate-200 bg-white/[0.07] hover:bg-white/[0.12] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Database className="w-3.5 h-3.5" />
-        </button>
+
         {!isDemoMode && onClearVideo && (
           <button
             type="button"
             onClick={onClearVideo}
             aria-label="پاک کردن ویدیو"
-            className="md:hidden inline-flex items-center gap-1 p-2 text-xs font-medium text-red-300 bg-red-500/15 hover:bg-red-500/25 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            className="lg:hidden inline-flex items-center justify-center w-8 h-8 text-red-300 bg-red-500/15 hover:bg-red-500/25 rounded-lg cursor-pointer"
             title="پاک کردن ویدیو"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         )}
+
         <button
           type="button"
           onClick={onUploadClick}
-          className="md:hidden inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-200 bg-white/[0.07] hover:bg-white/[0.12] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+          aria-label="آپلود ویدیو"
+          className="lg:hidden inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-medium text-slate-200 bg-white/[0.07] hover:bg-white/[0.12] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Upload className="w-3.5 h-3.5" />
-          ویدیو
+          <Upload className="w-3.5 h-3.5 text-sky-400" />
+          <span className="hidden sm:inline">ویدیو</span>
         </button>
+
         <button
           type="button"
           onClick={onExportClick}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-semibold text-[#0B0D11] bg-amber-500 hover:bg-amber-400 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-3.5 sm:px-4 text-[12px] font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           خروجی
