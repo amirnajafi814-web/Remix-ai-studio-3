@@ -393,8 +393,11 @@ export function SegmentsManager({
                     {seg.speedRamp?.enabled && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono-num text-amber-300">
-                          رمپ {getSegmentSpeedSummary(seg)}
+                        <span className="text-amber-300">
+                          رمپ{" "}
+                          <span className="font-mono-num">
+                            {getSegmentSpeedSummary(seg)}
+                          </span>
                         </span>
                       </>
                     )}

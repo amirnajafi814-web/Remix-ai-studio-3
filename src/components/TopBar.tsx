@@ -1,4 +1,4 @@
-import { Database, Download, Film, Save, Upload } from "lucide-react";
+import { Cloud, Database, Download, Film, Save, Trash2, Upload, UserCheck } from "lucide-react";
 import { PWAInstallButton } from "./PWAInstallButton";
 
 interface TopBarProps {
@@ -7,11 +7,14 @@ interface TopBarProps {
   keptDurationLabel: string;
   sourceDurationLabel: string;
   onUploadClick: () => void;
+  onClearVideo?: () => void;
   onUseDemo: () => void;
   onSaveProject: () => void;
   onOpenProjectManager: () => void;
+  onOpenAccount: () => void;
   onExportClick: () => void;
   savedNotice: boolean;
+  signedInLabel?: string | null;
 }
 
 export function TopBar({
@@ -20,11 +23,14 @@ export function TopBar({
   keptDurationLabel,
   sourceDurationLabel,
   onUploadClick,
+  onClearVideo,
   onUseDemo,
   onSaveProject,
   onOpenProjectManager,
+  onOpenAccount,
   onExportClick,
   savedNotice,
+  signedInLabel,
 }: TopBarProps) {
   return (
     <header className="h-[52px] shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 bg-[#0F1219] border-b border-white/[0.08] overflow-hidden">
@@ -43,6 +49,18 @@ export function TopBar({
           <Upload className="w-4 h-4" />
           آپلود ویدیو
         </button>
+
+        {!isDemoMode && onClearVideo && (
+          <button
+            type="button"
+            onClick={onClearVideo}
+            className="inline-flex items-center gap-1.5 text-red-300 hover:text-red-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="پاک کردن ویدیوی آپلودشده"
+          >
+            <Trash2 className="w-4 h-4" />
+            پاک کردن ویدیو
+          </button>
+        )}
 
         {!isDemoMode && (
           <button
@@ -73,7 +91,18 @@ export function TopBar({
           پروژه
         </button>
 
-        <span className="hidden lg:inline-flex items-center text-xs text-slate-500 whitespace-nowrap shrink-0 truncate max-w-[240px]">
+        <button
+          type="button"
+          onClick={onOpenAccount}
+          className={`inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            signedInLabel ? "text-emerald-300 hover:text-emerald-200" : "hover:text-sky-300"
+          }`}
+        >
+          {signedInLabel ? <UserCheck className="w-4 h-4" /> : <Cloud className="w-4 h-4" />}
+          <span className="max-w-[110px] truncate">{signedInLabel || "حساب ابری"}</span>
+        </button>
+
+        <span className="hidden xl:inline-flex items-center text-xs text-slate-500 whitespace-nowrap shrink-0 truncate max-w-[220px]">
           <span className="truncate">{projectName}</span>
           <span aria-hidden="true" className="mx-2">·</span>
           <span className="font-mono-num text-emerald-400">{keptDurationLabel}</span>
@@ -92,12 +121,35 @@ export function TopBar({
         </div>
         <button
           type="button"
+          onClick={onOpenAccount}
+          aria-label="حساب کاربری و پروژه‌های ابری"
+          className={`md:hidden inline-flex items-center gap-1 p-2 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+            signedInLabel
+              ? "text-emerald-300 bg-emerald-500/15"
+              : "text-slate-200 bg-white/[0.07] hover:bg-white/[0.12]"
+          }`}
+        >
+          {signedInLabel ? <UserCheck className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
           onClick={onOpenProjectManager}
           aria-label="مدیریت پروژه و بکاپ"
           className="md:hidden inline-flex items-center gap-1 p-2 text-xs font-medium text-slate-200 bg-white/[0.07] hover:bg-white/[0.12] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Database className="w-3.5 h-3.5" />
         </button>
+        {!isDemoMode && onClearVideo && (
+          <button
+            type="button"
+            onClick={onClearVideo}
+            aria-label="پاک کردن ویدیو"
+            className="md:hidden inline-flex items-center gap-1 p-2 text-xs font-medium text-red-300 bg-red-500/15 hover:bg-red-500/25 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            title="پاک کردن ویدیو"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onUploadClick}

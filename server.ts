@@ -186,6 +186,12 @@ const AVAILABLE_CHANNEL_MODES = [
   "jokes",
   "shopping",
   "dubbing",
+  "vlog",
+  "reaction",
+  "podcast",
+  "tech",
+  "horror",
+  "cooking",
 ];
 
 const CHANNEL_MODE_HINTS: Record<string, string> = {
@@ -201,6 +207,18 @@ const CHANNEL_MODE_HINTS: Record<string, string> = {
     "سبک چالش «بهترین خرید با کمترین هزینه» با بودجه‌بندی، گشت‌وگذار سریع (رمپ flash_in یا montage)، مقایسه قیمت و فاکتورها با lower_third و معرفی برنده اقتصادی.",
   dubbing:
     "سبک دوبله خنده‌دار فیلم‌های کوتاه با فیلتر سینمایی، کادر letterbox، دیالوگ‌های کمدی، افکت صوتی boom/shutter، رمپ hero_slow روی اوج دیالوگ و پشت‌صحنه خنده در انتها.",
+  vlog:
+    "سبک ولاگ روزمره با ریتم روان، کات طبیعی، کوتاه کردن رفت‌وآمدهای تکراری با رمپ montage و نگه داشتن لحظات صمیمی و داستانی.",
+  reaction:
+    "سبک ری‌اکشن و کامنتری با تأکید روی واکنش چهره (pip_zoom/facecam_full)، فریز-فریم، بازپخش کوتاه و میم‌های بجا.",
+  podcast:
+    "سبک پادکست و گفتگو با تمرکز روی جملات طلایی، حذف تپق و مکث، کات‌های تمیز بدون اغراق در افکت و زیرنویس خوانا.",
+  tech:
+    "سبک تکنولوژی و بررسی با ادیت مینیمال، شروع سریع با نتیجه تست، تیترهای مشخصات lower_third و جمع‌بندی صریح.",
+  horror:
+    "سبک رازآلود و ترسناک با رنگ تیره، تعلیق حساب‌شده، مکث هدفمند قبل از پیچش داستان و پرهیز از میم‌های بی‌ربط.",
+  cooking:
+    "سبک آشپزی و تست غذا با نمایش نتیجه در ابتدا، تایم‌لپس منظم مراحل و واکنش واقعی هنگام تست طعم.",
 };
 
 const AVAILABLE_CAM_MODES = [
@@ -1839,6 +1857,294 @@ async function createServer() {
       console.error("[/api/generate-image error]", status, msg);
       res.status(status >= 400 && status < 600 ? status : 500).json({
         error: friendly,
+      });
+    }
+  });
+
+  // ============================================================
+  // Part 2: AI Shorts Maker Endpoint
+  // ============================================================
+  app.post("/api/ai-shorts", async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(503).json({
+          error:
+            "کلید GEMINI_API_KEY روی سرور تنظیم نشده است. لطفاً از بخش Settings > Secrets مقدار آن را اضافه کنید.",
+        });
+        return;
+      }
+
+      const body = req.body || {};
+      const duration = Math.max(5, Math.min(43200, Number(body.duration) || 60));
+      const channelMode = AVAILABLE_CHANNEL_MODES.includes(body.channelMode)
+        ? String(body.channelMode)
+        : "football";
+      const channelHint = CHANNEL_MODE_HINTS[channelMode] || "";
+      const count = Math.max(2, Math.min(6, Math.round(Number(body.count) || 4)));
+      const minDur = Math.max(8, Math.min(45, Number(body.minDurationSec) || 15));
+      const maxDur = Math.max(minDur + 5, Math.min(90, Number(body.maxDurationSec) || 55));
+      const customPrompt =
+        typeof body.customPrompt === "string" ? body.customPrompt.trim().slice(0, 600) : "";
+      const preferredHook =
+        typeof body.preferredHook === "string" ? body.preferredHook.trim().slice(0, 200) : "";
+      const segmentsSummary = Array.isArray(body.segments)
+        ? body.segments.slice(0, 40).map((s: Record<string, unknown>) => ({
+            start: Number(s?.start) || 0,
+            end: Number(s?.end) || 0,
+            label: String(s?.label || "").slice(0, 80),
+            category: String(s?.category || "other").slice(0, 30),
+            keep: Boolean(s?.keep),
+          }))
+        : [];
+      const subtitlesSummary = Array.isArray(body.subtitles)
+        ? body.subtitles.slice(0, 40).map((t: Record<string, unknown>) => ({
+            start: Number(t?.start) || 0,
+            end: Number(t?.end) || 0,
+            text: String(t?.text || "").slice(0, 120),
+          }))
+        : [];
+
+      const contentBlocks: Array<Record<string, unknown>> = [];
+      if (Array.isArray(body.keyframes)) {
+        for (const kf of body.keyframes.slice(0, 6)) {
+          const parsed = validateSafeDataUrl(kf?.dataUrl);
+          if (parsed) {
+            contentBlocks.push({
+              type: "image",
+              mime_type: parsed.mimeType,
+              data: parsed.data,
+            });
+          }
+        }
+      }
+
+      const instruction = `تو تدوینگر حرفه‌ای YouTube Shorts برای کانال‌های فارسی هستی.
+سبک کانال: ${channelMode} — ${channelHint}
+مدت کل ویدیو: ${duration.toFixed(1)} ثانیه
+تعداد شورتز درخواستی: ${count} ایده متفاوت (خنده‌دار، هیجانی، بهترین واکنش، پیچش غیرمنتظره، دیالوگ طلایی)
+بازه مدت هر شورت: بین ${minDur} تا ${maxDur} ثانیه
+${preferredHook ? `قلاب منتخب کاربر از استودیوی Hook & Retention (در شورت اول/مرتبط لحاظ کن): «${preferredHook}»` : ""}
+${customPrompt ? `توضیحات تکمیلی کاربر: ${customPrompt}` : ""}
+
+ساختار فعلی پلان‌های تایم‌لاین:
+${JSON.stringify(segmentsSummary)}
+
+زیرنویس‌ها/متن‌های موجود:
+${JSON.stringify(subtitlesSummary)}
+
+قوانین مهم:
+- خروجی کاملاً فارسی، طبیعی، انسانی و واقعی بر اساس محتوای موجود باشد؛ از وعده‌های کلیک‌بیت دروغین پرهیز کن.
+- همه بازه‌های start و end حتماً بین 0 و ${duration.toFixed(1)} باشند.
+- از زیاده‌روی در میم و افکت پرهیز کن (فقط ۲ تا ۳ نقطه کلیدی در هر شورت).
+- فقط از memeId های مجاز (${AVAILABLE_MEMES.slice(0, 28).join(", ")}) و sfxId های مجاز (${AVAILABLE_SFX.join(", ")}) استفاده کن.
+- estimatedScore یک امتیاز تخمینی منطقی بین 55 تا 95 باشد (واقع‌بینانه، نه همیشه ۹۹).`;
+
+      contentBlocks.push({ type: "text", text: instruction });
+
+      const shortsSystem = `تو تدوینگر حرفه‌ای YouTube Shorts برای کانال‌های فارسی هستی.
+فقط یک شیء JSON معتبر برگردان (بدون توضیح اضافی یا markdown) با این ساختار دقیق:
+{
+  "summary": "خلاصه کوتاه فارسی",
+  "shorts": [
+    {
+      "id": "s1",
+      "title": "عنوان جذاب و واقعی فارسی",
+      "hookLine": "جمله قلاب ۳ ثانیه اول",
+      "style": "funny|exciting|reaction|twist|dialogue|fast_viral",
+      "reason": "چرا این بخش پتانسیل شورتز دارد",
+      "start": 0,
+      "end": 15,
+      "cropFocusX": 0.5,
+      "cropFocusY": 0.45,
+      "musicMood": "پرانرژی / طنز / دراماتیک",
+      "estimatedScore": 78,
+      "cuts": [{"start":0,"end":15,"label":"برش","speed":1,"effect":"none","zoomLevel":1,"freezeFrame":false,"cameraMode":"normal"}],
+      "captions": [{"timeOffset":0,"duration":3,"text":"متن کوتاه"}],
+      "memes": [{"timeOffset":4,"duration":2,"memeId":"shocked_cat","caption":"کپشن"}],
+      "sfx": [{"timeOffset":0.2,"sfxId":"whoosh","label":"افکت"}]
+    }
+  ]
+}`;
+
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        system_instruction: shortsSystem,
+        input: contentBlocks as never,
+        store: false,
+        generation_config: {
+          thinking_level: "low",
+        },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        res.status(502).json({ error: "پاسخ خالی از هوش مصنوعی دریافت شد." });
+        return;
+      }
+
+      const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const parsed = JSON.parse(cleaned);
+      res.json({
+        summary: String(parsed?.summary || "پیشنهاد شورتز آماده شد."),
+        shorts: Array.isArray(parsed?.shorts) ? parsed.shorts : [],
+      });
+    } catch (error: unknown) {
+      const errObj = error as { status?: number; message?: string };
+      const status = typeof errObj?.status === "number" ? errObj.status : 500;
+      const msg = errObj?.message || "خطا در تحلیل هوش مصنوعی شورتز.";
+      console.error("[/api/ai-shorts error]", status, msg);
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error:
+          status === 429
+            ? "سهمیه API موقتاً تکمیل شده است. چند لحظه دیگر تلاش کنید."
+            : `خطا در ساخت پیشنهاد شورتز: ${msg}`,
+      });
+    }
+  });
+
+  // ============================================================
+  // Part 3: AI Hook & Retention Studio Endpoint
+  // ============================================================
+  app.post("/api/ai-hook-retention", async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(503).json({
+          error:
+            "کلید GEMINI_API_KEY روی سرور تنظیم نشده است. لطفاً از بخش Settings > Secrets مقدار آن را اضافه کنید.",
+        });
+        return;
+      }
+
+      const body = req.body || {};
+      const duration = Math.max(5, Math.min(43200, Number(body.duration) || 60));
+      const videoFormat = body.videoFormat === "short" ? "short" : "long";
+      const channelMode = AVAILABLE_CHANNEL_MODES.includes(body.channelMode)
+        ? String(body.channelMode)
+        : "football";
+      const channelHint = CHANNEL_MODE_HINTS[channelMode] || "";
+      const projectTitle = typeof body.projectTitle === "string" ? body.projectTitle.slice(0, 140) : "";
+      const customGoal = typeof body.customGoal === "string" ? body.customGoal.slice(0, 500) : "";
+      const realAnalytics =
+        body.realAnalytics && typeof body.realAnalytics === "object" ? body.realAnalytics : null;
+
+      const segmentsSummary = Array.isArray(body.segments)
+        ? body.segments.slice(0, 40).map((s: Record<string, unknown>) => ({
+            start: Number(s?.start) || 0,
+            end: Number(s?.end) || 0,
+            label: String(s?.label || "").slice(0, 80),
+            category: String(s?.category || "other").slice(0, 30),
+            keep: Boolean(s?.keep),
+            effect: String(s?.effect || "none").slice(0, 30),
+          }))
+        : [];
+
+      const subtitlesSummary = Array.isArray(body.subtitles)
+        ? body.subtitles.slice(0, 40).map((t: Record<string, unknown>) => ({
+            start: Number(t?.start) || 0,
+            end: Number(t?.end) || 0,
+            text: String(t?.text || "").slice(0, 120),
+          }))
+        : [];
+
+      const contentBlocks: Array<Record<string, unknown>> = [];
+      if (Array.isArray(body.keyframes)) {
+        for (const kf of body.keyframes.slice(0, 6)) {
+          const parsed = validateSafeDataUrl(kf?.dataUrl);
+          if (parsed) {
+            contentBlocks.push({
+              type: "image",
+              mime_type: parsed.mimeType,
+              data: parsed.data,
+            });
+          }
+        }
+      }
+
+      const instruction = `تو مشاور حرفه‌ای جذب و نگه‌داشت مخاطب (Hook & Retention) برای کانال‌های یوتیوب فارسی هستی.
+عنوان پروژه: ${projectTitle || "ویدیوی یوتیوب"}
+نوع ویدیو: ${videoFormat === "short" ? "YouTube Shorts (کوتاه و عمودی)" : "ویدیوی بلند یوتیوب"}
+سبک کانال: ${channelMode} — ${channelHint}
+مدت کل: ${duration.toFixed(1)} ثانیه
+${customGoal ? `هدف یا دغدغه کاربر: ${customGoal}` : ""}
+${realAnalytics ? `داده واقعی YouTube Analytics ارسالی کاربر: ${JSON.stringify(realAnalytics)}` : "داده واقعی YouTube Analytics ارسال نشده؛ تحلیل باید شفافاً به عنوان تخمین محتوایی ارائه شود."}
+
+پلان‌های تایم‌لاین:
+${JSON.stringify(segmentsSummary)}
+
+زیرنویس‌ها/متن‌ها:
+${JSON.stringify(subtitlesSummary)}
+
+وظایف دقیق:
+1. ۴ تا ۶ گزینه قلاب (Hook) کاملاً طبیعی و فارسی در دسته‌های مختلف (comedy, challenge, football_gaming, curiosity, dramatic, direct_value) که دقیقاً به محتوای واقعی ویدیو وصل باشند و هیچ وعده دروغ یا کلیشه‌ای ندهند.
+2. ۲ تا ۳ پلن اینترو خودکار (introPlans) با سبک‌های متفاوت (comedy, energetic, cinematic, mysterious, gaming_football, fast_viral) بدون لو دادن پایان (non-spoiler) و هر کدام حداکثر ۳ ضرب‌آهنگ (beats) کوتاه.
+3. ۲ تا ۴ نقطه ریسک افت مخاطب (dropPoints) با زمان دقیق، دلیل واقعی و پیشنهاد کاربردی (cut/zoom/meme/sfx/pace/caption/suspense).
+4. ۲ تا ۴ جمله پل نگه‌دارنده مخاطب (bridges) که در میانه ویدیو کنجکاوی ایجاد کنند و به لحظه بعدی (paysOffAt) وصل شوند.
+5. گزارش کیفیت (criteria با ۴ تا ۵ معیار و overallEstimatedScore و actionableFixes کوتاه) — صادقانه و تخمینی.`;
+
+      contentBlocks.push({ type: "text", text: instruction });
+
+      const hookSystem = `تو مشاور حرفه‌ای Hook & Retention یوتیوب فارسی هستی.
+فقط یک شیء JSON معتبر برگردان (بدون توضیح اضافی یا markdown) با این ساختار دقیق:
+{
+  "summary": "خلاصه تحلیلی صادقانه",
+  "overallEstimatedScore": 74,
+  "criteria": [{"id":"hook","label":"قدرت قلاب","score":75,"note":"توضیح کوتاه"}],
+  "hooks": [{"id":"h1","category":"comedy|challenge|football_gaming|curiosity|dramatic|direct_value","text":"متن قلاب","onScreenText":"تیتر روی تصویر","groundedReason":"ارتباط واقعی با ویدیو","sourceTime":0,"teaserDuration":4,"recommendedStyle":"comedy|energetic|cinematic|mysterious|gaming_football|fast_viral","noSpoilerSafe":true}],
+  "introPlans": [{"hookId":"h1","hookText":"متن قلاب","style":"energetic","totalDuration":8,"musicMood":"حالت موسیقی","onScreenHook":"متن روی صفحه","beats":[{"start":0,"end":3,"label":"ضرب‌آهنگ","effect":"zoom","speedRampPreset":"none","sfxId":"whoosh"}]}],
+  "dropPoints": [{"id":"d1","time":15,"endTime":25,"severity":"low|medium|high","reason":"علت افت","fixType":"cut|zoom|meme|sfx|pace|caption|suspense","suggestion":"پیشنهاد عملی","suggestedText":"","suggestedMemeId":"","suggestedSfxId":""}],
+  "bridges": [{"id":"b1","time":20,"text":"جمله پل","paysOffAt":45,"reason":"علت"}],
+  "actionableFixes": ["پیشنهاد عملی کوتاه"]
+}`;
+
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        system_instruction: hookSystem,
+        input: contentBlocks as never,
+        store: false,
+        generation_config: {
+          thinking_level: "low",
+        },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        res.status(502).json({ error: "پاسخ خالی از هوش مصنوعی دریافت شد." });
+        return;
+      }
+
+      const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      const parsed = JSON.parse(cleaned);
+      res.json({
+        isEstimated: true,
+        summary: String(parsed?.summary || ""),
+        overallEstimatedScore: Number(parsed?.overallEstimatedScore) || 70,
+        criteria: Array.isArray(parsed?.criteria) ? parsed.criteria : [],
+        hooks: Array.isArray(parsed?.hooks) ? parsed.hooks : [],
+        introPlans: Array.isArray(parsed?.introPlans) ? parsed.introPlans : [],
+        dropPoints: Array.isArray(parsed?.dropPoints) ? parsed.dropPoints : [],
+        bridges: Array.isArray(parsed?.bridges) ? parsed.bridges : [],
+        actionableFixes: Array.isArray(parsed?.actionableFixes) ? parsed.actionableFixes : [],
+        realAnalytics: realAnalytics || undefined,
+        createdAt: Date.now(),
+      });
+    } catch (error: unknown) {
+      const errObj = error as { status?: number; message?: string };
+      const status = typeof errObj?.status === "number" ? errObj.status : 500;
+      const msg = errObj?.message || "خطا در تحلیل Hook & Retention.";
+      console.error("[/api/ai-hook-retention error]", status, msg);
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error:
+          status === 429
+            ? "سهمیه API موقتاً تکمیل شده است. چند لحظه دیگر تلاش کنید."
+            : `خطا در تحلیل جذب مخاطب: ${msg}`,
       });
     }
   });

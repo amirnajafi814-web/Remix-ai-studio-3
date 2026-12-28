@@ -1555,16 +1555,24 @@ function drawFacecamOverlay(
   }
 
   const sizeMultiplier = camMode === "pip_zoom" ? 1.55 : 1;
-  const pad = Math.round(Math.min(width, height) * 0.032);
+  const marginFrac = Math.max(0.01, Math.min(0.12, config.marginPct ?? 0.032));
+  const pad = Math.round(Math.min(width, height) * marginFrac);
   const pipW = Math.round(
-    width * Math.max(0.16, Math.min(0.56, config.size * sizeMultiplier))
+    width * Math.max(0.14, Math.min(0.58, config.size * sizeMultiplier))
   );
   const pipH =
-    config.shape === "circle" ? pipW : Math.round(pipW * (9 / 16));
+    config.shape === "circle" || config.shape === "square"
+      ? pipW
+      : config.shape === "vertical"
+      ? Math.round(pipW * (4 / 3))
+      : Math.round(pipW * (9 / 16));
 
   let x = pad;
   let y = pad;
-  if (config.position === "top-right") {
+  if (config.useCustomPosition && config.customX !== undefined && config.customY !== undefined) {
+    x = Math.round(Math.max(0, Math.min(width - pipW, config.customX * width - pipW / 2)));
+    y = Math.round(Math.max(0, Math.min(height - pipH, config.customY * height - pipH / 2)));
+  } else if (config.position === "top-right") {
     x = width - pipW - pad;
     y = pad;
   } else if (config.position === "bottom-right") {
@@ -1576,12 +1584,23 @@ function drawFacecamOverlay(
   }
 
   const radius =
-    config.shape === "circle" ? pipW / 2 : Math.round(Math.min(pipW, pipH) * 0.1);
+    config.shape === "circle"
+      ? pipW / 2
+      : config.shape === "frameless"
+      ? Math.round(Math.min(pipW, pipH) * 0.04)
+      : Math.round(Math.min(pipW, pipH) * 0.1);
+
+  const shadowStrength = Math.max(0, Math.min(1, config.shadowStrength ?? 0.68));
+  const frameOpacity = Math.max(0.25, Math.min(1, config.opacity ?? 1));
+  const innerZoom = Math.max(1, Math.min(2.2, config.zoom ?? 1));
 
   ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.68)";
-  ctx.shadowBlur = camMode === "pip_zoom" ? 30 : 22;
-  ctx.shadowOffsetY = 6;
+  ctx.globalAlpha = frameOpacity;
+  if (shadowStrength > 0.02) {
+    ctx.shadowColor = `rgba(0,0,0,${shadowStrength.toFixed(2)})`;
+    ctx.shadowBlur = Math.round((camMode === "pip_zoom" ? 30 : 22) * (0.4 + shadowStrength * 0.8));
+    ctx.shadowOffsetY = Math.round(6 * shadowStrength);
+  }
   ctx.fillStyle = "#0F1219";
   ctx.beginPath();
   ctx.roundRect(x, y, pipW, pipH, radius);
@@ -1593,10 +1612,9 @@ function drawFacecamOverlay(
   ctx.roundRect(x, y, pipW, pipH, radius);
   ctx.clip();
 
-  ctx.translate(x + (config.mirror ? pipW : 0), y);
-  if (config.mirror) {
-    ctx.scale(-1, 1);
-  }
+  ctx.translate(x + pipW / 2, y + pipH / 2);
+  ctx.scale(config.mirror ? -innerZoom : innerZoom, innerZoom);
+  ctx.translate(-pipW / 2, -pipH / 2);
 
   if (isDemoFacecam || !facecamEl || facecamEl.readyState < 2) {
     drawDemoFacecamFrame(ctx, pipW, pipH, sourceTime + (config.offsetSeconds || 0));
@@ -1612,13 +1630,16 @@ function drawFacecamOverlay(
   }
   ctx.restore();
 
-  if (config.border || camMode === "pip_zoom") {
-    ctx.strokeStyle = camMode === "pip_zoom" ? "#EF4444" : "#F59E0B";
-    ctx.lineWidth = Math.max(3, Math.round(width * (camMode === "pip_zoom" ? 0.0055 : 0.004)));
+  if ((config.border && config.shape !== "frameless") || camMode === "pip_zoom") {
+    ctx.strokeStyle =
+      camMode === "pip_zoom" ? "#EF4444" : config.borderColor || "#F59E0B";
+    const userBw = config.borderWidth ?? Math.round(width * 0.004);
+    ctx.lineWidth = Math.max(1.5, camMode === "pip_zoom" ? Math.max(4, userBw) : userBw);
     ctx.beginPath();
     ctx.roundRect(x, y, pipW, pipH, radius);
     ctx.stroke();
   }
+  ctx.restore();
   ctx.restore();
 }
 

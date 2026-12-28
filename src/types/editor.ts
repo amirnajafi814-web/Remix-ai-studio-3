@@ -182,6 +182,26 @@ export type MemeId =
   | "an_bang_comic"
   | "an_pow_comic"
   | "an_question_mark"
+  | "fa_ajab"
+  | "fa_ya_ali"
+  | "fa_bah_bah"
+  | "fa_natoonestam"
+  | "fa_chera"
+  | "fa_berim"
+  | "en_wait_a_minute"
+  | "en_oof"
+  | "en_no_way"
+  | "en_pog"
+  | "en_big_w"
+  | "en_big_l"
+  | "rx_angry_steam"
+  | "rx_disappointed"
+  | "rx_cry_rain"
+  | "rx_laugh_tears"
+  | "fb_hattrick"
+  | "fb_save_pro"
+  | "gm_respawn"
+  | "gm_boss_music"
   | "custom";
 
 export type OverlayAnimationId =
@@ -239,7 +259,13 @@ export type ChannelModeId =
   | "eating"
   | "jokes"
   | "shopping"
-  | "dubbing";
+  | "dubbing"
+  | "vlog"
+  | "reaction"
+  | "podcast"
+  | "tech"
+  | "horror"
+  | "cooking";
 
 export type SegmentCategory =
   | "goal"
@@ -289,7 +315,7 @@ export type FacecamPosition =
   | "bottom-right"
   | "bottom-left";
 
-export type FacecamShape = "rounded" | "circle";
+export type FacecamShape = "rounded" | "circle" | "vertical" | "square" | "frameless";
 
 export type CameraMode =
   | "pip"
@@ -301,12 +327,24 @@ export interface FacecamConfig {
   enabled: boolean;
   position: FacecamPosition;
   shape: FacecamShape;
-  size: number; // 0.16..0.38 of frame width
+  size: number; // 0.16..0.5 of frame width
   offsetSeconds: number; // sync adjustment relative to main video
   mirror: boolean;
   border: boolean;
   volume: number; // facecam voice volume (0..1.5)
   gameplayVolume?: number; // gameplay audio volume (0..1)
+  // Extended Facecam studio options (all optional for full backward compatibility)
+  customX?: number; // 0..1 optional fine anchor X
+  customY?: number; // 0..1 optional fine anchor Y
+  useCustomPosition?: boolean;
+  marginPct?: number; // 0.01..0.12 edge padding fraction
+  zoom?: number; // 1.0..2.2 inner facecam zoom
+  opacity?: number; // 0.25..1.0
+  borderColor?: string;
+  borderWidth?: number; // 0..12 px
+  shadowStrength?: number; // 0..1
+  noiseReduction?: number; // 0..1 DSP voice cleanup
+  voiceBoost?: boolean; // emphasize speech frequencies via DSP
 }
 
 export type CameraTrackMode = "follow_subject" | "auto_reframe" | "lock_zoom";
@@ -1081,4 +1119,174 @@ export interface ProjectBackupFile {
   };
   snapshots?: ProjectSnapshot[];
 }
+
+// ============================================================
+// Part 2: AI Shorts Maker Types
+// ============================================================
+export type ShortsStyleId =
+  | "funny"
+  | "exciting"
+  | "reaction"
+  | "twist"
+  | "dialogue"
+  | "fast_viral";
+
+export interface ShortsClipCut {
+  start: number;
+  end: number;
+  label?: string;
+  speed?: number;
+  speedRampPreset?: SpeedRampPresetId;
+  effect?: EffectId;
+  zoomLevel?: number;
+  freezeFrame?: boolean;
+  cameraMode?: CameraMode;
+}
+
+export interface ShortsOverlaySuggestion {
+  timeOffset: number; // relative seconds from start of Short
+  duration: number;
+  text: string;
+  style?: TextStyleId;
+}
+
+export interface ShortsMemeSuggestion {
+  timeOffset: number;
+  duration: number;
+  memeId: MemeId;
+  caption: string;
+}
+
+export interface ShortsSfxSuggestion {
+  timeOffset: number;
+  sfxId: SfxId;
+  label: string;
+  volume?: number;
+}
+
+export interface ShortsCandidate {
+  id: string;
+  title: string;
+  hookLine: string;
+  style: ShortsStyleId;
+  reason: string;
+  start: number;
+  end: number;
+  targetDuration: number;
+  cropFocusX: number; // 0..1 vertical 9:16 crop center
+  cropFocusY: number; // 0..1
+  musicMood: string;
+  estimatedScore: number; // 0..100 honest heuristic estimate
+  status: "pending" | "approved" | "rejected";
+  cuts: ShortsClipCut[];
+  captions: ShortsOverlaySuggestion[];
+  memes: ShortsMemeSuggestion[];
+  sfx: ShortsSfxSuggestion[];
+}
+
+// ============================================================
+// Part 3: AI Hook & Retention Studio Types
+// ============================================================
+export type HookCategory =
+  | "comedy"
+  | "challenge"
+  | "football_gaming"
+  | "curiosity"
+  | "dramatic"
+  | "direct_value";
+
+export interface HookSuggestion {
+  id: string;
+  category: HookCategory;
+  text: string;
+  onScreenText: string;
+  groundedReason: string;
+  sourceTime: number;
+  teaserDuration: number;
+  recommendedStyle: IntroStyleId;
+  noSpoilerSafe: boolean;
+}
+
+export type IntroStyleId =
+  | "comedy"
+  | "energetic"
+  | "cinematic"
+  | "mysterious"
+  | "gaming_football"
+  | "fast_viral";
+
+export interface IntroTeaserBeat {
+  start: number;
+  end: number;
+  label: string;
+  effect: EffectId;
+  speedRampPreset: SpeedRampPresetId;
+  sfxId: SfxId;
+  memeId?: MemeId;
+}
+
+export interface HookIntroPlan {
+  hookId: string;
+  hookText: string;
+  style: IntroStyleId;
+  totalDuration: number;
+  musicMood: string;
+  beats: IntroTeaserBeat[];
+  onScreenHook: string;
+}
+
+export interface RetentionDropPoint {
+  id: string;
+  time: number;
+  endTime: number;
+  severity: "low" | "medium" | "high";
+  reason: string;
+  fixType: "cut" | "zoom" | "meme" | "sfx" | "pace" | "caption" | "suspense";
+  suggestion: string;
+  suggestedText?: string;
+  suggestedMemeId?: MemeId;
+  suggestedSfxId?: SfxId;
+  applied?: boolean;
+}
+
+export interface RetentionBridgePhrase {
+  id: string;
+  time: number;
+  text: string;
+  paysOffAt: number;
+  reason: string;
+  applied?: boolean;
+}
+
+export interface RetentionCriterionScore {
+  id: string;
+  label: string;
+  score: number; // 0..100 estimated
+  note: string;
+}
+
+export interface RealYouTubeAnalyticsInput {
+  source: "manual" | "csv" | "json";
+  averageViewDurationSec?: number;
+  averagePercentViewed?: number;
+  first30sRetentionPct?: number;
+  curvePoints?: Array<{ pctTime: number; retentionPct: number }>;
+  notes?: string;
+}
+
+export interface RetentionReport {
+  isEstimated: true;
+  overallEstimatedScore: number; // 0..100
+  summary: string;
+  criteria: RetentionCriterionScore[];
+  curve: Array<{ time: number; retentionPct: number }>;
+  hooks: HookSuggestion[];
+  introPlans: HookIntroPlan[];
+  dropPoints: RetentionDropPoint[];
+  bridges: RetentionBridgePhrase[];
+  actionableFixes: string[];
+  realAnalytics?: RealYouTubeAnalyticsInput;
+  createdAt: number;
+}
+
 

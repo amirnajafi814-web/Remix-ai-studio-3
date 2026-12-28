@@ -3,11 +3,13 @@ import {
   Camera,
   Download,
   Film,
+  Flame,
   ImagePlus,
   Loader2,
   Mic,
   Play,
   Plus,
+  Scissors,
   Search,
   Sparkles,
   Star,
@@ -62,14 +64,25 @@ import { MOTION_PATH_PRESETS } from "../utils/creativeOps";
 import type { LibraryFavorites } from "../utils/libraryPrefs";
 import { formatCompactClock } from "../utils/time";
 import { CameraTrackPanel } from "./CameraTrackPanel";
-import type { AevfxClip, AevfxKind, AevfxPreset } from "../types/editor";
+import type {
+  AevfxClip,
+  AevfxKind,
+  AevfxPreset,
+  HookIntroPlan,
+  RetentionBridgePhrase,
+  RetentionDropPoint,
+  RetentionReport,
+  ShortsCandidate,
+} from "../types/editor";
 import { AevfxPanel } from "./AevfxPanel";
+import { AiShortsPanel } from "./AiShortsPanel";
 import { CreativePresetsPanel, type PresetApplyFlags } from "./CreativePresetsPanel";
 import { FacecamPanel } from "./FacecamPanel";
+import { HookRetentionPanel } from "./HookRetentionPanel";
 import { ProToolsPanel } from "./ProToolsPanel";
 import { SpeedRampEditor } from "./SpeedRampEditor";
 
-export type SidebarTab = "ai" | "facecam" | "subtitles" | "tools";
+export type SidebarTab = "ai" | "shorts" | "retention" | "facecam" | "subtitles" | "tools";
 export type ToolSubTab = "presets" | "pro" | "aevfx" | "fx" | "track" | "speed" | "sfx" | "meme";
 
 interface LibrarySidebarProps {
@@ -198,6 +211,26 @@ interface LibrarySidebarProps {
   onPreviewAevfxChange?: (clip: AevfxClip | null) => void;
   onRunAiDirector?: (prompt: string) => void;
   aiDirectorLoading?: boolean;
+  // Facecam audio extraction & live dubbing
+  onExtractAudio?: (source: "facecam" | "main") => void;
+  onAddRecordedDub?: (blob: Blob, durationSec: number) => void;
+  // AI Shorts Maker & Hook/Retention Studio
+  projectName?: string;
+  segments?: VideoSegment[];
+  shortsCandidates?: ShortsCandidate[];
+  onShortsCandidatesChange?: (next: ShortsCandidate[]) => void;
+  injectedHookText?: string | null;
+  onClearInjectedHook?: () => void;
+  onPreviewShortRange?: (start: number, end: number) => void;
+  onTransferShortToTimeline?: (candidate: ShortsCandidate) => void;
+  onExportShort?: (candidate: ShortsCandidate) => void;
+  retentionReport?: RetentionReport | null;
+  onRetentionReportChange?: (next: RetentionReport) => void;
+  onSendHookToShorts?: (hookText: string) => void;
+  onApplyIntroPlan?: (plan: HookIntroPlan) => void;
+  onAddBridgeToTimeline?: (bridge: RetentionBridgePhrase) => void;
+  onApplyDropFix?: (drop: RetentionDropPoint) => void;
+  captureKeyframes?: () => Promise<Array<{ time: number; dataUrl: string }>>;
 }
 
 const ROLE_LABELS: Record<PhotoAssetRole, string> = {
@@ -299,6 +332,24 @@ export function LibrarySidebar({
   onPreviewAevfxChange,
   onRunAiDirector,
   aiDirectorLoading = false,
+  onExtractAudio,
+  onAddRecordedDub,
+  projectName = "پروژه ریمیکس",
+  segments = [],
+  shortsCandidates = [],
+  onShortsCandidatesChange,
+  injectedHookText = null,
+  onClearInjectedHook,
+  onPreviewShortRange,
+  onTransferShortToTimeline,
+  onExportShort,
+  retentionReport = null,
+  onRetentionReportChange,
+  onSendHookToShorts,
+  onApplyIntroPlan,
+  onAddBridgeToTimeline,
+  onApplyDropFix,
+  captureKeyframes,
 }: LibrarySidebarProps) {
   const modeConfig = getChannelModeConfig(channelMode);
   const [aiText, setAiText] = useState("");
@@ -365,6 +416,8 @@ export function LibrarySidebar({
 
   const tabs: Array<{ id: SidebarTab; label: string; icon: typeof Wand2 }> = [
     { id: "ai", label: "هوشمند", icon: Wand2 },
+    { id: "shorts", label: "شورتز", icon: Scissors },
+    { id: "retention", label: "قلاب", icon: Flame },
     { id: "facecam", label: "فیس‌کم", icon: Camera },
     { id: "subtitles", label: "متن", icon: Subtitles },
     { id: "tools", label: "ابزارها", icon: Sparkles },
@@ -419,9 +472,9 @@ export function LibrarySidebar({
   const isLongVideo = duration >= 600;
 
   return (
-    <aside className="w-full lg:w-[320px] shrink-0 flex flex-col bg-[#11141B] lg:border-l border-white/[0.07] min-h-0 h-full overflow-hidden">
+    <aside className="w-full lg:w-[360px] shrink-0 flex flex-col bg-[#11141B] lg:border-l border-white/[0.07] min-h-0 h-full overflow-hidden">
       {!hideTabs && (
-        <div className="grid grid-cols-4 gap-1 p-1.5 border-b border-white/[0.07] shrink-0 bg-[#0D1016]">
+        <div className="grid grid-cols-6 gap-0.5 p-1.5 border-b border-white/[0.07] shrink-0 bg-[#0D1016]">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -717,6 +770,41 @@ export function LibrarySidebar({
           </>
         )}
 
+        {activeTab === "shorts" && (
+          <AiShortsPanel
+            duration={duration}
+            channelMode={channelMode}
+            segments={segments}
+            textOverlays={textOverlays}
+            injectedHookText={injectedHookText}
+            onClearInjectedHook={() => onClearInjectedHook?.()}
+            candidates={shortsCandidates}
+            onCandidatesChange={(next) => onShortsCandidatesChange?.(next)}
+            onPreviewRange={(s, e) => onPreviewShortRange?.(s, e)}
+            onTransferShortToTimeline={(c) => onTransferShortToTimeline?.(c)}
+            onExportShort={(c) => onExportShort?.(c)}
+            captureKeyframes={captureKeyframes}
+          />
+        )}
+
+        {activeTab === "retention" && (
+          <HookRetentionPanel
+            projectName={projectName}
+            duration={duration}
+            channelMode={channelMode}
+            segments={segments}
+            textOverlays={textOverlays}
+            report={retentionReport}
+            onReportChange={(next) => onRetentionReportChange?.(next)}
+            onSendHookToShorts={(hookText) => onSendHookToShorts?.(hookText)}
+            onApplyIntroPlan={(plan) => onApplyIntroPlan?.(plan)}
+            onAddBridgeToTimeline={(b) => onAddBridgeToTimeline?.(b)}
+            onApplyDropFix={(d) => onApplyDropFix?.(d)}
+            onJumpToTime={(t) => onSeekTo?.(t)}
+            captureKeyframes={captureKeyframes}
+          />
+        )}
+
         {activeTab === "facecam" && (
           <FacecamPanel
             config={facecamConfig}
@@ -726,6 +814,8 @@ export function LibrarySidebar({
             onUploadFacecam={onUploadFacecam}
             onUseDemoFacecam={onUseDemoFacecam}
             onRemoveFacecam={onRemoveFacecam}
+            onExtractAudio={onExtractAudio}
+            onAddRecordedDub={onAddRecordedDub}
           />
         )}
 

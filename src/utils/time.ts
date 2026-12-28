@@ -25,6 +25,8 @@ export function formatCompactClock(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+export const formatTime = formatCompactClock;
+
 // Parses "01:23:45", "12:30", or plain seconds "90" into seconds
 export function parseTimeInput(raw: string): number | null {
   const cleaned = raw.trim().replace(/[۰-۹]/g, (d) =>

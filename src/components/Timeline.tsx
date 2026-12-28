@@ -3,11 +3,13 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   Film,
   Layers,
   Lock,
+  Maximize2,
   Plus,
   Redo2,
   RotateCcw,
@@ -31,6 +33,7 @@ import type {
   AnimatedOverlayClip,
   AnimatedOverlayKind,
   AudioClip,
+  CameraMode,
   EffectId,
   FilterId,
   FxLayerClip,
@@ -40,6 +43,7 @@ import type {
   SfxEvent,
   TextOverlay,
   TimelineTrackConfig,
+  TimelineTrackKind,
   TransitionClip,
   TransitionId,
   VideoSegment,
@@ -88,6 +92,10 @@ export interface TimelineProps {
   onRedo: () => void;
   onSplitAtPlayhead: () => void;
   onToggleDeleteSelected: () => void;
+  onDeleteSelectedPermanent?: () => void;
+  onDuplicateSelected?: () => void;
+  onZoomFit?: () => void;
+  onClearTrack?: (trackKind: TimelineTrackKind) => void;
   onKeepOnlySelected: () => void;
   onToggleSkipDeleted: () => void;
   onRestoreAllSegments: () => void;
@@ -108,6 +116,7 @@ export interface TimelineProps {
   onAddQuickText: () => void;
   onAddQuickMeme: () => void;
   onAddQuickSfx: () => void;
+  onUpdateSegment?: (id: string, patch: Partial<VideoSegment>) => void;
   onUpdateAudioClip: (id: string, patch: Partial<AudioClip>) => void;
   onUpdateBrollClip: (id: string, patch: Partial<OverlayVideoClip>) => void;
   onUpdateAnimatedOverlay: (id: string, patch: Partial<AnimatedOverlayClip>) => void;
@@ -115,6 +124,7 @@ export interface TimelineProps {
   onUpdateTransitionClip: (id: string, patch: Partial<TransitionClip>) => void;
   onUpdateMemeEvent: (id: string, patch: Partial<MemeEvent>) => void;
   onUpdateTextOverlay: (id: string, patch: Partial<TextOverlay>) => void;
+  onUpdateSfxEvent?: (id: string, patch: Partial<SfxEvent>) => void;
   onOpenProxyManager?: () => void;
 }
 
@@ -153,6 +163,10 @@ export function Timeline({
   onRedo,
   onSplitAtPlayhead,
   onToggleDeleteSelected,
+  onDeleteSelectedPermanent,
+  onDuplicateSelected,
+  onZoomFit,
+  onClearTrack,
   onKeepOnlySelected,
   onToggleSkipDeleted,
   onRestoreAllSegments,
@@ -168,6 +182,7 @@ export function Timeline({
   onAddQuickText,
   onAddQuickMeme,
   onAddQuickSfx,
+  onUpdateSegment,
   onUpdateAudioClip,
   onUpdateBrollClip,
   onUpdateAnimatedOverlay,
@@ -175,6 +190,7 @@ export function Timeline({
   onUpdateTransitionClip,
   onUpdateMemeEvent,
   onUpdateTextOverlay,
+  onUpdateSfxEvent,
   onOpenProxyManager,
 }: TimelineProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -199,13 +215,34 @@ export function Timeline({
   const pxPerSecond = 44 * zoom;
   const totalWidth = Math.max(820, Math.ceil(safeDuration * pxPerSecond));
 
-  const ticks = useMemo(() => {
-    const step = zoom >= 1.8 ? 1 : zoom >= 1 ? 2 : 4;
-    const arr: number[] = [];
-    for (let t = 0; t <= safeDuration; t += step) {
-      arr.push(t);
+  const { majorTicks, minorTicks } = useMemo(() => {
+    const majorStep =
+      zoom >= 3.2
+        ? 0.5
+        : zoom >= 2.0
+        ? 1
+        : zoom >= 1.15
+        ? 2
+        : zoom >= 0.65
+        ? 5
+        : zoom >= 0.35
+        ? 10
+        : 30;
+    const minorStep = majorStep >= 10 ? majorStep / 5 : majorStep >= 2 ? majorStep / 2 : majorStep / 2;
+    const major: number[] = [];
+    const minor: number[] = [];
+    for (let t = 0; t <= safeDuration + 0.001; t += majorStep) {
+      major.push(Number(t.toFixed(2)));
     }
-    return arr;
+    if (minorStep >= 0.25 && safeDuration / minorStep <= 400) {
+      for (let t = minorStep; t < safeDuration; t += minorStep) {
+        const rounded = Number(t.toFixed(2));
+        if (!major.some((m) => Math.abs(m - rounded) < 0.01)) {
+          minor.push(rounded);
+        }
+      }
+    }
+    return { majorTicks: major, minorTicks: minor };
   }, [safeDuration, zoom]);
 
   const keptSec = useMemo(() => getKeptDuration(segments), [segments]);
@@ -242,6 +279,10 @@ export function Timeline({
   const selectedText =
     selection?.type === "text"
       ? textOverlays.find((t) => t.id === selection.id)
+      : undefined;
+  const selectedSfx =
+    selection?.type === "sfx"
+      ? sfxEvents.find((s) => s.id === selection.id)
       : undefined;
 
   const seekFromClientX = (clientX: number) => {
@@ -481,10 +522,35 @@ export function Timeline({
             onClick={onToggleDeleteSelected}
             disabled={!selection}
             className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-200 bg-white/[0.06] hover:bg-red-500/20 hover:text-red-300 disabled:opacity-40 rounded-md cursor-pointer whitespace-nowrap"
+            title={selectedSegment ? "حذف موقت / بازگردانی بخش" : "حذف آیتم انتخاب‌شده"}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            {selectedSegment && !selectedSegment.keep ? "بازگردانی" : "حذف"}
+            {selectedSegment ? (selectedSegment.keep ? "حذف موقت" : "بازگردانی") : "پاک کردن"}
           </button>
+
+          {selectedSegment && onDeleteSelectedPermanent && (
+            <button
+              type="button"
+              onClick={onDeleteSelectedPermanent}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-red-300 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 rounded-md cursor-pointer whitespace-nowrap"
+              title="پاک کردن کامل بخش و بستن شکاف"
+            >
+              <Trash2 className="w-3 h-3" />
+              پاک کردن دائم
+            </button>
+          )}
+
+          {selection && onDuplicateSelected && (
+            <button
+              type="button"
+              onClick={onDuplicateSelected}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] rounded-md cursor-pointer whitespace-nowrap"
+              title="کپی کردن آیتم انتخاب‌شده"
+            >
+              <Copy className="w-3 h-3 text-sky-300" />
+              کپی
+            </button>
+          )}
 
           {selectedSegment && (
             <button
@@ -521,7 +587,7 @@ export function Timeline({
             <button
               type="button"
               onClick={onUploadBrollFile}
-              className="hidden xl:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-200 bg-white/[0.05] hover:bg-sky-500/18 rounded-md cursor-pointer whitespace-nowrap"
+              className="hidden 2xl:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-200 bg-white/[0.05] hover:bg-sky-500/18 rounded-md cursor-pointer whitespace-nowrap"
               title="افزودن فایل ویدیویی B-roll از دستگاه"
             >
               <Plus className="w-3 h-3" />
@@ -551,7 +617,7 @@ export function Timeline({
               }`}
             >
               <Layers className="w-3 h-3" />
-              {proxyActive ? "پیش‌نمایش: پروکسی" : "پیش‌نمایش: اصلی"}
+              {proxyActive ? "پروکسی" : "اصلی"}
             </button>
           )}
 
@@ -577,31 +643,112 @@ export function Timeline({
           </button>
 
           <div className="hidden sm:flex items-center gap-1">
+            {onZoomFit && (
+              <button
+                type="button"
+                onClick={onZoomFit}
+                className="p-1 text-slate-400 hover:text-amber-300 bg-white/[0.04] rounded cursor-pointer"
+                title="تنظیم بزرگ‌نمایی روی کل ویدیو (Fit)"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
+            )}
             <ZoomOut className="w-3 h-3 text-slate-500" />
             <input
               type="range"
-              min={0.5}
-              max={2.8}
-              step={0.1}
+              min={0.25}
+              max={4.5}
+              step={0.05}
               value={zoom}
               onChange={(e) => onZoomChange(Number(e.target.value))}
               className="w-16 studio-slider"
               aria-label="بزرگ‌نمایی تایم‌لاین"
             />
             <ZoomIn className="w-3 h-3 text-slate-500" />
+            <span className="font-mono-num text-[10px] text-slate-400 w-7 text-left">
+              {zoom.toFixed(1)}x
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Contextual inline clip inspector strip for selected layer clip */}
-      {(selectedAudio ||
+      {/* Contextual inline manual clip inspector strip for selected layer clip or segment */}
+      {(selectedSegment ||
+        selectedAudio ||
         selectedBroll ||
         selectedOverlay ||
         selectedFx ||
         selectedTrans ||
         selectedMeme ||
-        selectedText) && (
+        selectedText ||
+        selectedSfx) && (
         <div className="shrink-0 px-3 py-1.5 bg-[#151923] border-b border-white/[0.07] flex flex-wrap items-center gap-2 text-[11px]">
+          {selectedSegment && onUpdateSegment && (
+            <>
+              <span className="font-semibold text-blue-300">بخش:</span>
+              <input
+                type="text"
+                value={selectedSegment.label}
+                onChange={(e) => onUpdateSegment(selectedSegment.id, { label: e.target.value })}
+                className="w-32 sm:w-40 px-2 py-0.5 bg-[#0D1016] border border-white/10 rounded text-slate-100"
+                aria-label="نام بخش"
+              />
+              <label className="inline-flex items-center gap-1 text-slate-400">
+                شروع:
+                <input
+                  type="number"
+                  step={0.2}
+                  min={0}
+                  max={Math.max(0, selectedSegment.end - 0.5)}
+                  value={Number(selectedSegment.start.toFixed(1))}
+                  onChange={(e) => {
+                    const next = Math.max(0, Math.min(selectedSegment.end - 0.5, Number(e.target.value) || 0));
+                    onUpdateSegment(selectedSegment.id, { start: Number(next.toFixed(2)) });
+                  }}
+                  className="w-14 px-1 py-0.5 bg-[#0D1016] border border-white/10 rounded font-mono-num text-slate-100"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400">
+                پایان:
+                <input
+                  type="number"
+                  step={0.2}
+                  min={selectedSegment.start + 0.5}
+                  max={safeDuration}
+                  value={Number(selectedSegment.end.toFixed(1))}
+                  onChange={(e) => {
+                    const next = Math.max(selectedSegment.start + 0.5, Math.min(safeDuration, Number(e.target.value) || safeDuration));
+                    onUpdateSegment(selectedSegment.id, { end: Number(next.toFixed(2)) });
+                  }}
+                  className="w-14 px-1 py-0.5 bg-[#0D1016] border border-white/10 rounded font-mono-num text-slate-100"
+                />
+              </label>
+              <select
+                value={String(selectedSegment.speed ?? 1)}
+                onChange={(e) => onUpdateSegment(selectedSegment.id, { speed: Number(e.target.value) })}
+                className="px-1.5 py-0.5 bg-[#0D1016] border border-white/10 rounded font-mono-num text-slate-100"
+                aria-label="سرعت بخش"
+              >
+                {[0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((sp) => (
+                  <option key={sp} value={String(sp)}>
+                    {sp}x
+                  </option>
+                ))}
+              </select>
+              <select
+                value={selectedSegment.camMode || "pip"}
+                onChange={(e) => onUpdateSegment(selectedSegment.id, { camMode: e.target.value as CameraMode })}
+                className="px-1.5 py-0.5 bg-[#0D1016] border border-white/10 rounded text-slate-100"
+                aria-label="چیدمان دوربین"
+              >
+                <option value="pip">تصویر + فیس‌کم</option>
+                <option value="pip_zoom">فیس‌کم بزرگ</option>
+                <option value="facecam_full">فیس‌کم تمام</option>
+                <option value="gameplay_full">فقط اصلی</option>
+              </select>
+            </>
+          )}
+
           {selectedAudio && (
             <>
               <span className="font-semibold text-emerald-300 truncate max-w-[140px]">
@@ -831,8 +978,116 @@ export function Timeline({
                 }
                 className="w-40 px-2 py-0.5 bg-[#0D1016] border border-white/10 rounded text-slate-100"
               />
+              <label className="inline-flex items-center gap-1 text-slate-400">
+                شروع:
+                <input
+                  type="number"
+                  step={0.2}
+                  min={0}
+                  max={Math.max(0, selectedText.end - 0.3)}
+                  value={Number(selectedText.start.toFixed(1))}
+                  onChange={(e) =>
+                    onUpdateTextOverlay(selectedText.id, {
+                      start: Math.max(0, Math.min(selectedText.end - 0.3, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="w-14 px-1 py-0.5 bg-[#0D1016] border border-white/10 rounded font-mono-num text-slate-100"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400">
+                پایان:
+                <input
+                  type="number"
+                  step={0.2}
+                  min={selectedText.start + 0.3}
+                  max={safeDuration}
+                  value={Number(selectedText.end.toFixed(1))}
+                  onChange={(e) =>
+                    onUpdateTextOverlay(selectedText.id, {
+                      end: Math.max(selectedText.start + 0.3, Math.min(safeDuration, Number(e.target.value) || safeDuration)),
+                    })
+                  }
+                  className="w-14 px-1 py-0.5 bg-[#0D1016] border border-white/10 rounded font-mono-num text-slate-100"
+                />
+              </label>
             </>
           )}
+
+          {selectedSfx && onUpdateSfxEvent && (
+            <>
+              <span className="font-semibold text-amber-300">افکت صدا:</span>
+              <input
+                type="text"
+                value={selectedSfx.label}
+                onChange={(e) => onUpdateSfxEvent(selectedSfx.id, { label: e.target.value })}
+                className="w-28 px-2 py-0.5 bg-[#0D1016] border border-white/10 rounded text-slate-100"
+              />
+              <label className="inline-flex items-center gap-1 text-slate-400">
+                زمان:
+                <input
+                  type="number"
+                  step={0.1}
+                  min={0}
+                  max={safeDuration}
+                  value={Number(selectedSfx.time.toFixed(1))}
+                  onChange={(e) =>
+                    onUpdateSfxEvent(selectedSfx.id, {
+                      time: Math.max(0, Math.min(safeDuration, Number(e.target.value) || 0)),
+                    })
+                  }
+                  className="w-14 px-1 py-0.5 bg-[#0D1016] border border-white/10 rounded font-mono-num text-slate-100"
+                />
+              </label>
+            </>
+          )}
+
+          {/* Universal timing nudge & clear button for every selected clip */}
+          {selection && selection.type !== "segment" && selection.type !== "sfx" && (
+            <div className="flex items-center gap-1 mr-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  const item =
+                    selectedAudio
+                      ? { start: selectedAudio.start, end: selectedAudio.start + selectedAudio.duration }
+                      : selectedBroll || selectedOverlay || selectedFx || selectedTrans || selectedMeme || selectedText;
+                  if (!item) return;
+                  const shifted = moveRange(item.start, item.end, -0.5, safeDuration);
+                  onMoveClip(selection.type as Exclude<NonNullable<SelectionTarget>["type"], "segment">, selection.id, shifted.start, shifted.end);
+                }}
+                className="px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 font-mono-num text-[10px] cursor-pointer"
+                title="نیم ثانیه به چپ"
+              >
+                -0.5s
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const item =
+                    selectedAudio
+                      ? { start: selectedAudio.start, end: selectedAudio.start + selectedAudio.duration }
+                      : selectedBroll || selectedOverlay || selectedFx || selectedTrans || selectedMeme || selectedText;
+                  if (!item) return;
+                  const shifted = moveRange(item.start, item.end, 0.5, safeDuration);
+                  onMoveClip(selection.type as Exclude<NonNullable<SelectionTarget>["type"], "segment">, selection.id, shifted.start, shifted.end);
+                }}
+                className="px-1.5 py-0.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 font-mono-num text-[10px] cursor-pointer"
+                title="نیم ثانیه به راست"
+              >
+                +0.5s
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onDeleteSelectedPermanent || onToggleDeleteSelected}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-500/18 hover:bg-red-500/30 text-red-200 border border-red-500/35 font-semibold cursor-pointer mr-auto sm:mr-0"
+            title="پاک کردن کامل مورد انتخاب‌شده"
+          >
+            <Trash2 className="w-3 h-3" />
+            پاک کردن
+          </button>
         </div>
       )}
 
@@ -841,7 +1096,7 @@ export function Timeline({
         <div className="flex min-h-full min-w-0 w-full">
           {/* Track control headers (RTL right side) */}
           <div className="w-[126px] sm:w-[164px] shrink-0 flex flex-col border-l border-white/[0.07] bg-[#0F1219] text-[10px] font-medium text-slate-300 z-10">
-            <div className="h-7 border-b border-white/[0.06] px-2 flex items-center text-slate-500">
+            <div className="h-8 border-b border-white/[0.08] px-2 flex items-center text-slate-500">
               لایه‌ها ({displayTracks.length})
             </div>
 
@@ -872,18 +1127,39 @@ export function Timeline({
                     >
                       {track.label}
                     </span>
-                    {canQuickAdd && (
-                      <button
-                        type="button"
-                        disabled={track.locked}
-                        onClick={() => handleTrackAdd(track)}
-                        aria-label={`افزودن به ${track.label}`}
-                        className="p-0.5 shrink-0 text-emerald-400 hover:text-emerald-200 disabled:opacity-30 cursor-pointer"
-                        title={`افزودن به ${track.label}`}
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {canQuickAdd && (
+                        <button
+                          type="button"
+                          disabled={track.locked}
+                          onClick={() => handleTrackAdd(track)}
+                          aria-label={`افزودن به ${track.label}`}
+                          className="p-0.5 shrink-0 text-emerald-400 hover:text-emerald-200 disabled:opacity-30 cursor-pointer"
+                          title={`افزودن به ${track.label}`}
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      )}
+                      {onClearTrack && (
+                        <button
+                          type="button"
+                          disabled={track.locked}
+                          data-testid={`clear-track-${track.kind}`}
+                          onClick={() => onClearTrack(track.kind)}
+                          aria-label={`پاک کردن ${track.label}`}
+                          className="p-0.5 shrink-0 text-slate-500 hover:text-red-400 disabled:opacity-30 cursor-pointer"
+                          title={
+                            track.kind === "video"
+                              ? "پاک کردن ویدیوی آپلودشده"
+                              : track.kind === "facecam"
+                              ? "پاک کردن ویدیوی فیس‌کم"
+                              : `پاک کردن همه موارد ${track.label}`
+                          }
+                        >
+                          <Trash2 className="w-2.5 h-2.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-0.5 shrink-0">
@@ -1022,31 +1298,44 @@ export function Timeline({
               style={{ width: `${totalWidth}px` }}
               className="relative select-none"
             >
-              {/* Time ruler */}
+              {/* Time ruler (zoom-adaptive major & minor ticks) */}
               <div
                 data-testid="timeline-ruler"
                 onPointerDown={handleRulerPointerDown}
                 onPointerMove={handleRulerPointerMove}
                 onPointerUp={handleRulerPointerUp}
-                className="h-7 border-b border-white/[0.07] relative cursor-ew-resize bg-[#0C0F15] touch-none"
+                className="h-8 border-b border-white/[0.08] relative cursor-ew-resize bg-[#0C0F15] touch-none"
               >
-                {ticks.map((t) => {
+                {minorTicks.map((t) => {
                   const left = (t / safeDuration) * 100;
-                  const nearEnd = left > 95;
                   return (
                     <div
-                      key={t}
+                      key={`min-${t}`}
+                      style={{ left: `${left}%` }}
+                      className="absolute bottom-0 w-px h-1.5 bg-white/[0.12] pointer-events-none"
+                    />
+                  );
+                })}
+                {majorTicks.map((t) => {
+                  const left = (t / safeDuration) * 100;
+                  const nearEnd = left > 95;
+                  const underPlayhead = Math.abs(left - playheadPct) < 5.5;
+                  return (
+                    <div
+                      key={`maj-${t}`}
                       style={{ left: `${left}%` }}
                       className="absolute top-0 bottom-0 flex flex-col justify-between pointer-events-none"
                     >
                       <span
-                        className={`pt-0.5 text-[10px] font-mono-num whitespace-nowrap text-slate-400 ${
-                          nearEnd ? "-translate-x-full pr-1" : t === 0 ? "pl-1.5" : "pl-1"
+                        className={`pt-0.5 text-[10px] font-mono-num whitespace-nowrap text-slate-400 transition-opacity ${
+                          underPlayhead ? "opacity-0" : "opacity-100"
+                        } ${
+                          nearEnd ? "-translate-x-full pr-1" : t === 0 ? "pl-2" : "pl-1"
                         }`}
                       >
-                        {formatTimecode(t)}
+                        {zoom >= 3.2 && t % 1 !== 0 ? `${t.toFixed(1)}s` : formatTimecode(t)}
                       </span>
-                      <div className="w-px h-2 bg-white/20" />
+                      <div className="w-px h-2.5 bg-white/30" />
                     </div>
                   );
                 })}
@@ -1059,6 +1348,18 @@ export function Timeline({
                   <div
                     key={track.id}
                     data-testid={`track-lane-${track.kind}`}
+                    onDoubleClick={(e) => {
+                      if (e.target !== e.currentTarget || track.locked) return;
+                      seekFromClientX(e.clientX);
+                      if (track.kind !== "video" && track.kind !== "facecam") {
+                        handleTrackAdd(track);
+                      }
+                    }}
+                    title={
+                      track.kind !== "video" && track.kind !== "facecam"
+                        ? `دابل‌کلیک روی فضای خالی برای افزودن دستی به ${track.label}`
+                        : undefined
+                    }
                     className={`${rowHeight} relative border-b border-white/[0.05] ${
                       !track.visible ? "opacity-40" : ""
                     } ${track.locked ? "bg-amber-500/[0.03]" : ""}`}
@@ -1308,12 +1609,36 @@ export function Timeline({
                 );
               })}
 
-              {/* Vertical playhead line */}
+              {/* Upgraded ergonomic amber playhead with interactive scrub handle & floating timecode */}
               <div
+                data-testid="timeline-playhead"
                 style={{ left: `${playheadPct}%` }}
-                className="absolute top-0 bottom-0 w-[2px] bg-amber-400 pointer-events-none z-20"
+                className="absolute top-0 bottom-0 w-[2px] bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.6)] pointer-events-none z-20"
               >
-                <div className="w-3 h-3 -translate-x-[5px] bg-amber-400 rounded-b-sm shadow" />
+                <div
+                  onPointerDown={handleRulerPointerDown}
+                  onPointerMove={handleRulerPointerMove}
+                  onPointerUp={handleRulerPointerUp}
+                  title={`زمان فعلی: ${formatTimecode(currentTime)}`}
+                  className="pointer-events-auto cursor-ew-resize touch-none relative w-[2px] h-8"
+                >
+                  <div
+                    className={`absolute top-[1px] px-1.5 py-0.5 rounded bg-amber-500 text-[#0B0D11] text-[9px] font-extrabold font-mono-num shadow-md leading-none whitespace-nowrap border border-amber-200/70 ${
+                      playheadPct < 6
+                        ? "left-0 translate-x-0"
+                        : playheadPct > 94
+                        ? "right-0 translate-x-0"
+                        : "left-1/2 -translate-x-1/2"
+                    }`}
+                  >
+                    {formatTimecode(currentTime)}
+                  </div>
+                  <div
+                    className={`absolute top-[16px] w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[6px] border-t-amber-500 ${
+                      playheadPct < 1 ? "left-0" : "left-1/2 -translate-x-1/2"
+                    }`}
+                  />
+                </div>
               </div>
             </div>
           </div>

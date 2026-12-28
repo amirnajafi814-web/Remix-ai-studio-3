@@ -1,27 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
+  Flame,
+  GripHorizontal,
   ImagePlus,
   ListChecks,
   Loader2,
+  Music2,
   Pause,
   Play,
   Redo2,
+  Scissors,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Smile,
   Sparkles,
   Subtitles,
+  Trash2,
+  Type,
   Undo2,
+  Upload,
   Volume2,
   VolumeX,
   Wand2,
   WifiOff,
 } from "lucide-react";
 import { sfxEngine } from "./audio/sfxEngine";
+import { AccountModal } from "./components/AccountModal";
 import { AiDirectorModal } from "./components/AiDirectorModal";
 import { ExportModal } from "./components/ExportModal";
 import { ImageSuggestionModal } from "./components/ImageSuggestionModal";
+import { useAuth } from "./hooks/useAuth";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import {
   LibrarySidebar,
@@ -33,6 +43,7 @@ import { SegmentsManager } from "./components/SegmentsManager";
 import { SfxCreatorModal } from "./components/SfxCreatorModal";
 import { Timeline } from "./components/Timeline";
 import { TopBar } from "./components/TopBar";
+import { WelcomeScreen } from "./components/WelcomeScreen";
 import { getChannelModeConfig } from "./data/channelModes";
 import {
   createInitialDemoState,
@@ -65,6 +76,7 @@ import type {
   FacecamConfig,
   FilterId,
   FxLayerClip,
+  HookIntroPlan,
   ImageSuggestion,
   MemeEvent,
   MemeId,
@@ -78,20 +90,27 @@ import type {
   ProjectSnapshot,
   ProxyMediaRecord,
   ProxySettings,
+  RetentionBridgePhrase,
+  RetentionDropPoint,
+  RetentionReport,
   SegmentCategory,
   SelectionTarget,
   SfxEvent,
   SfxId,
+  ShortsCandidate,
   SpeedRampConfig,
   TextOverlay,
   TextStyleId,
   TimelineTrackConfig,
+  TimelineTrackKind,
   TransitionClip,
   TransitionId,
   VideoSegment,
 } from "./types/editor";
 import { createAevfxClip } from "./utils/aevfxEngine";
 import { renderCompositeFrame } from "./utils/canvasRenderer";
+import { loadCloudProject, saveCloudProject } from "./utils/cloudProjects";
+import { buildEditorStateFromShort } from "./utils/shortsPlanner";
 import { applyEditingStylePresetToState } from "./utils/creativeOps";
 import { DEMO_DURATION } from "./utils/demoCanvas";
 import type { PresetApplyFlags } from "./components/CreativePresetsPanel";
@@ -120,6 +139,7 @@ import {
 import {
   cleanupInterruptedProxies,
   clearAllOpfsProxies,
+  deleteMediaFromOpfs,
   deleteProxyFromOpfs,
   deleteProjectSnapshot,
   downloadProjectBackup,
@@ -247,10 +267,52 @@ export default function App() {
   });
   const [desktopTab, setDesktopTab] = useState<SidebarTab>("ai");
   const [requestedToolSubTab, setRequestedToolSubTab] = useState<ToolSubTab | null>(null);
-  const [bottomView, setBottomView] = useState<"segments" | "timeline">("segments");
+  const [bottomView, setBottomView] = useState<"segments" | "timeline">("timeline");
   const [mobileSection, setMobileSection] = useState<MobileSection>("segments");
   const [timelineZoom, setTimelineZoom] = useState(1);
   const [skipDeleted, setSkipDeleted] = useState(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [aiBarOpen, setAiBarOpen] = useState(false);
+
+  // Part 1: Optional Google Auth, Cloud Projects & Welcome screen
+  const authState = useAuth();
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("autostart") === "1") return false;
+      return window.localStorage.getItem("remix_welcome_seen") !== "1";
+    } catch {
+      return false;
+    }
+  });
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudLastSavedAt, setCloudLastSavedAt] = useState<number | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  // Part 2 & 3: AI Shorts Maker & Hook/Retention Studio state
+  const [shortsCandidates, setShortsCandidates] = useState<ShortsCandidate[]>([]);
+  const [injectedHookText, setInjectedHookText] = useState<string | null>(null);
+  const [retentionReport, setRetentionReport] = useState<RetentionReport | null>(null);
+
+  // Resizable bottom dock (desktop & mobile)
+  const [desktopDockHeight, setDesktopDockHeight] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("remix_desktop_dock_h"));
+      return Number.isFinite(saved) && saved >= 200 && saved <= 620 ? saved : 332;
+    } catch {
+      return 332;
+    }
+  });
+  const [mobilePreviewHeight, setMobilePreviewHeight] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("remix_mobile_preview_h"));
+      return Number.isFinite(saved) && saved >= 120 && saved <= 420 ? saved : 210;
+    } catch {
+      return 210;
+    }
+  });
+  const dockDragRef = useRef<{ mode: "desktop" | "mobile"; startY: number; startSize: number } | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -366,6 +428,7 @@ export default function App() {
   const isDemoFacecamRef = useRef(isDemoFacecam);
   const facecamConfigRef = useRef(facecamConfig);
   const skipDeletedRef = useRef(skipDeleted);
+  const playbackSpeedRef = useRef(playbackSpeed);
   const lastTriggeredSfxRef = useRef<Map<string, number>>(new Map());
   const exportAbortRef = useRef<AbortController | null>(null);
   const exportPauseRef = useRef(false);
@@ -397,6 +460,7 @@ export default function App() {
   isDemoFacecamRef.current = isDemoFacecam;
   facecamConfigRef.current = facecamConfig;
   skipDeletedRef.current = skipDeleted;
+  playbackSpeedRef.current = playbackSpeed;
 
   const commitState = useCallback(
     (next: EditorState | ((prev: EditorState) => EditorState)) => {
@@ -917,7 +981,7 @@ export default function App() {
       if (isPlayingRef.current && !exportPauseRef.current) {
         const seg = findSegmentAtTime(curState.segments, t);
         const rawSpeed = seg ? getSpeedAtTime(seg, t) : 1;
-        const speed = Math.max(0.25, Math.min(4, rawSpeed));
+        const speed = Math.max(0.25, Math.min(4, rawSpeed * playbackSpeedRef.current));
 
         if (!isDemoRef.current && videoRef.current) {
           if (Math.abs(videoRef.current.playbackRate - speed) > 0.04) {
@@ -1310,6 +1374,26 @@ export default function App() {
     setSelection({ type: "segment", id: demo.segments[0].id });
     setAspectRatio("16:9");
     seekTo(0);
+  };
+
+  const handleClearMainVideo = () => {
+    const oldOpfsKey = mediaRefs?.mainVideo?.opfsKey;
+    if (oldOpfsKey) {
+      void deleteMediaFromOpfs(oldOpfsKey).catch(() => {});
+    }
+    if (mainProxyUrl) {
+      URL.revokeObjectURL(mainProxyUrl);
+      setMainProxyUrl(null);
+    }
+    setMediaRefs((prev) => {
+      const next = { ...(prev || {}) };
+      delete next.mainVideo;
+      return next;
+    });
+    setOversizedSourceNotice(null);
+    setSourceVideoSize(null);
+    handleUseDemo();
+    showToast("ویدیوی آپلودشده پاک شد و محیط به حالت پیش‌فرض بازگشت.");
   };
 
   const createSnapshot = useCallback(
@@ -2893,6 +2977,173 @@ export default function App() {
     setSelection(null);
   };
 
+  const handleDeleteSelectedPermanent = () => {
+    if (!selection) return;
+    if (selection.type === "segment") {
+      if (isTrackLocked(state.tracks, DEFAULT_TRACK_IDS.video)) {
+        showToast("لایه ویدیو قفل است.");
+        return;
+      }
+      handleRippleDeleteSegment(selection.id);
+      return;
+    }
+    commitState((prev) => deleteClipFromEditorState(prev, selection));
+    setSelection(null);
+    showToast("مورد انتخاب‌شده پاک شد.");
+  };
+
+  const handleUpdateSfxEvent = (id: string, patch: Partial<SfxEvent>) => {
+    commitState((prev) => ({
+      ...prev,
+      sfxEvents: prev.sfxEvents.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    }));
+  };
+
+  const handleDuplicateSelected = () => {
+    if (!selection) return;
+    if (selection.type === "segment") {
+      handleDuplicateSegment(selection.id);
+      return;
+    }
+    const offset = 1;
+    const dur = Math.max(1, duration);
+    commitState((prev) => {
+      if (selection.type === "text") {
+        const orig = prev.textOverlays.find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        const len = Math.max(0.5, orig.end - orig.start);
+        const start = Math.min(dur - 0.5, orig.start + offset);
+        return {
+          ...prev,
+          textOverlays: [...prev.textOverlays, { ...orig, id: createSegmentId("txt"), start, end: Math.min(dur, start + len) }],
+        };
+      }
+      if (selection.type === "meme") {
+        const orig = prev.memeEvents.find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        const len = Math.max(0.5, orig.end - orig.start);
+        const start = Math.min(dur - 0.5, orig.start + offset);
+        return {
+          ...prev,
+          memeEvents: [...prev.memeEvents, { ...orig, id: createSegmentId("mem"), start, end: Math.min(dur, start + len) }],
+        };
+      }
+      if (selection.type === "audio") {
+        const orig = (prev.audioClips || []).find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        return {
+          ...prev,
+          audioClips: [...(prev.audioClips || []), { ...orig, id: createSegmentId("aud"), start: Math.min(dur - 0.5, orig.start + offset) }],
+        };
+      }
+      if (selection.type === "broll") {
+        const orig = (prev.videoOverlayClips || []).find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        const len = Math.max(0.5, orig.end - orig.start);
+        const start = Math.min(dur - 0.5, orig.start + offset);
+        return {
+          ...prev,
+          videoOverlayClips: [...(prev.videoOverlayClips || []), { ...orig, id: createSegmentId("broll"), start, end: Math.min(dur, start + len) }],
+        };
+      }
+      if (selection.type === "overlay") {
+        const orig = (prev.animatedOverlays || []).find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        const len = Math.max(0.5, orig.end - orig.start);
+        const start = Math.min(dur - 0.5, orig.start + offset);
+        return {
+          ...prev,
+          animatedOverlays: [...(prev.animatedOverlays || []), { ...orig, id: createSegmentId("ovl"), start, end: Math.min(dur, start + len) }],
+        };
+      }
+      if (selection.type === "fx") {
+        const orig = (prev.fxClips || []).find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        const len = Math.max(0.5, orig.end - orig.start);
+        const start = Math.min(dur - 0.5, orig.start + offset);
+        return {
+          ...prev,
+          fxClips: [...(prev.fxClips || []), { ...orig, id: createSegmentId("fx"), start, end: Math.min(dur, start + len) }],
+        };
+      }
+      if (selection.type === "transition") {
+        const orig = (prev.transitionClips || []).find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        const len = Math.max(0.4, orig.end - orig.start);
+        const start = Math.min(dur - 0.4, orig.start + offset);
+        return {
+          ...prev,
+          transitionClips: [...(prev.transitionClips || []), { ...orig, id: createSegmentId("tr"), start, end: Math.min(dur, start + len) }],
+        };
+      }
+      if (selection.type === "sfx") {
+        const orig = prev.sfxEvents.find((x) => x.id === selection.id);
+        if (!orig) return prev;
+        return {
+          ...prev,
+          sfxEvents: [...prev.sfxEvents, { ...orig, id: createSegmentId("sfx"), time: Math.min(dur, orig.time + offset) }],
+        };
+      }
+      return prev;
+    });
+    showToast("کپی جدید در تایم‌لاین اضافه شد.");
+  };
+
+  const handleClearTrack = (kind: TimelineTrackKind) => {
+    if (kind === "video") {
+      handleClearMainVideo();
+      return;
+    }
+    if (kind === "facecam") {
+      const oldFacecamKey = mediaRefs?.facecamVideo?.opfsKey;
+      if (oldFacecamKey) {
+        void deleteMediaFromOpfs(oldFacecamKey).catch(() => {});
+      }
+      if (facecamObjectUrl) URL.revokeObjectURL(facecamObjectUrl);
+      setFacecamFile(null);
+      setFacecamObjectUrl(null);
+      setFacecamName(null);
+      setIsDemoFacecam(false);
+      setFacecamConfig((prev) => ({ ...prev, enabled: false }));
+      setMediaRefs((prev) => {
+        const next = { ...(prev || {}) };
+        delete next.facecamVideo;
+        return next;
+      });
+      showToast("لایه فیس‌کم پاک شد.");
+      return;
+    }
+    commitState((prev) => {
+      switch (kind) {
+        case "text":
+          return { ...prev, textOverlays: [] };
+        case "image":
+          return { ...prev, memeEvents: [] };
+        case "sfx":
+          return { ...prev, sfxEvents: [] };
+        case "audio":
+          return { ...prev, audioClips: [] };
+        case "broll":
+          return { ...prev, videoOverlayClips: [] };
+        case "overlay":
+          return { ...prev, animatedOverlays: [] };
+        case "fx":
+          return { ...prev, fxClips: [] };
+        case "transition":
+          return { ...prev, transitionClips: [] };
+        default:
+          return prev;
+      }
+    });
+    setSelection(null);
+    showToast("تمام موارد این لایه پاک شد (قابل واگرد با Undo).");
+  };
+
+  const handleZoomFit = () => {
+    const targetZoom = Math.max(0.25, Math.min(2.5, Number((820 / (Math.max(10, duration) * 44)).toFixed(2))));
+    setTimelineZoom(targetZoom);
+  };
+
   const refreshProxyDiskUsage = async () => {
     const files = await listProxyOpfsFiles().catch(() => []);
     setProxyDiskBytes(files.reduce((acc, f) => acc + (f.partial ? 0 : f.sizeBytes), 0));
@@ -3219,12 +3470,22 @@ export default function App() {
       setFacecamConfig((prev) => ({ ...prev, enabled: true }));
     },
     onRemoveFacecam: () => {
+      const oldFacecamKey = mediaRefs?.facecamVideo?.opfsKey;
+      if (oldFacecamKey) {
+        void deleteMediaFromOpfs(oldFacecamKey).catch(() => {});
+      }
       if (facecamObjectUrl) URL.revokeObjectURL(facecamObjectUrl);
       setFacecamFile(null);
       setFacecamObjectUrl(null);
       setFacecamName(null);
       setIsDemoFacecam(false);
       setFacecamConfig((prev) => ({ ...prev, enabled: false }));
+      setMediaRefs((prev) => {
+        const next = { ...(prev || {}) };
+        delete next.facecamVideo;
+        return next;
+      });
+      showToast("ویدیو / لایه فیس‌کم پاک شد.");
     },
     videoEl: videoRef.current,
     onSeekTo: seekTo,
@@ -3257,6 +3518,333 @@ export default function App() {
     onPreviewAevfxChange: handlePreviewAevfxChange,
     onRunAiDirector: (promptText: string) => void handleRunAiDirector(promptText),
     aiDirectorLoading,
+    onExtractAudio: (source: "facecam" | "main") => {
+      if (source === "main") {
+        void handleExtractAudioFromVideo();
+        return;
+      }
+      if (isDemoFacecam || !facecamFile) {
+        showToast("برای استخراج صدای فیس‌کم ابتدا ویدیوی دوربین دوم را آپلود کنید.");
+        return;
+      }
+      void (async () => {
+        try {
+          showToast("در حال استخراج صدای فیس‌کم...");
+          const facecamSrcFile =
+            facecamFile instanceof File
+              ? facecamFile
+              : new File([facecamFile], facecamName || "facecam.mp4", {
+                  type: facecamFile.type || "video/mp4",
+                });
+          const wavRes = await extractAudioWavBase64(facecamSrcFile, Math.min(300, Math.ceil(duration)));
+          const binStr = atob(wavRes.base64);
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+          const file = new File([new Blob([bytes], { type: wavRes.mimeType })], "facecam_voice.wav", {
+            type: wavRes.mimeType,
+          });
+          const url = URL.createObjectURL(file);
+          const clipId = createSegmentId("fcam_aud");
+          const savedRef = await saveMediaToOpfs(file, {
+            id: clipId,
+            kind: "audio_clip",
+            name: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+            durationSec: wavRes.durationSec,
+          });
+          audioBlobCacheRef.current.set(clipId, file);
+          if (savedRef) {
+            setMediaRefs((prev) => ({
+              ...prev,
+              audioClips: [...(prev.audioClips || []), savedRef],
+            }));
+          }
+          commitState((prev) => ({
+            ...prev,
+            audioClips: [
+              ...(prev.audioClips || []),
+              {
+                id: clipId,
+                name: "صدای استخراج‌شده فیس‌کم",
+                start: Math.max(0, facecamConfig.offsetSeconds || 0),
+                duration: Number(wavRes.durationSec.toFixed(2)),
+                trimStart: 0,
+                volume: facecamConfig.volume ?? 1,
+                noiseReduction: facecamConfig.noiseReduction ?? 0,
+                mediaRefId: savedRef?.id,
+                objectUrl: url,
+                extractedFromVideo: true,
+              },
+            ],
+          }));
+          setFacecamConfig((prev) => ({ ...prev, volume: 0 }));
+          setSelection({ type: "audio", id: clipId });
+          showToast("صدای فیس‌کم استخراج شد و روی لایه صوتی قرار گرفت.");
+        } catch {
+          showToast("استخراج صدای فیس‌کم ناموفق بود.");
+        }
+      })();
+    },
+    onAddRecordedDub: (blob: Blob, durationSec: number) => {
+      void (async () => {
+        try {
+          const ext = blob.type.includes("mp4") ? "m4a" : "webm";
+          const file = new File([blob], `dub_${Date.now()}.${ext}`, {
+            type: blob.type || "audio/webm",
+          });
+          const url = URL.createObjectURL(file);
+          const clipId = createSegmentId("dub");
+          const savedRef = await saveMediaToOpfs(file, {
+            id: clipId,
+            kind: "audio_clip",
+            name: file.name,
+            mimeType: file.type,
+            sizeBytes: file.size,
+            durationSec,
+          });
+          audioBlobCacheRef.current.set(clipId, file);
+          if (savedRef) {
+            setMediaRefs((prev) => ({
+              ...prev,
+              audioClips: [...(prev.audioClips || []), savedRef],
+            }));
+          }
+          commitState((prev) => ({
+            ...prev,
+            audioClips: [
+              ...(prev.audioClips || []),
+              {
+                id: clipId,
+                name: "دوبله ضبط‌شده",
+                start: Number(currentTime.toFixed(2)),
+                duration: Number(Math.max(0.5, durationSec).toFixed(2)),
+                trimStart: 0,
+                volume: 1,
+                noiseReduction: facecamConfig.noiseReduction ?? 0,
+                mediaRefId: savedRef?.id,
+                objectUrl: url,
+              },
+            ],
+          }));
+          setSelection({ type: "audio", id: clipId });
+          showToast("صدای دوبله روی تایم‌لاین اضافه شد.");
+        } catch {
+          showToast("ذخیره صدای دوبله ناموفق بود.");
+        }
+      })();
+    },
+    projectName,
+    segments: state.segments,
+    shortsCandidates,
+    onShortsCandidatesChange: setShortsCandidates,
+    injectedHookText,
+    onClearInjectedHook: () => setInjectedHookText(null),
+    onPreviewShortRange: (start: number, _end: number) => {
+      handleSeekAndPlay(start);
+      showToast("پیش‌نمایش از ابتدای شورت انتخابی شروع شد.");
+    },
+    onTransferShortToTimeline: (candidate: ShortsCandidate) => {
+      void createSnapshot("قبل از انتقال شورت به تایم‌لاین", "pre_ai");
+      const transferred = buildEditorStateFromShort(candidate, { tracks: state.tracks });
+      commitState(() => transferred);
+      setAspectRatio("9:16");
+      setBottomView("timeline");
+      setMobileSection("timeline");
+      seekTo(candidate.start);
+      showToast(`شورت «${candidate.title}» با تمام لایه‌ها به تایم‌لاین ۹:۱۶ منتقل شد.`);
+    },
+    onExportShort: (candidate: ShortsCandidate) => {
+      void createSnapshot("قبل از خروجی شورت", "pre_export");
+      const transferred = buildEditorStateFromShort(candidate, { tracks: state.tracks });
+      commitState(() => transferred);
+      setAspectRatio("9:16");
+      setProjectName(`${candidate.title} (Shorts)`);
+      setExportOpen(true);
+    },
+    retentionReport,
+    onRetentionReportChange: setRetentionReport,
+    onSendHookToShorts: (hookText: string) => {
+      setInjectedHookText(hookText);
+      setDesktopTab("shorts");
+      setMobileSection("shorts");
+      showToast("قلاب انتخابی به سازنده شورتز (AI Shorts) ارسال شد.");
+    },
+    onApplyIntroPlan: (plan: HookIntroPlan) => {
+      commitState((prev) => ({
+        ...prev,
+        textOverlays: [
+          ...prev.textOverlays,
+          {
+            id: createSegmentId("intro_hook"),
+            start: 0,
+            end: Math.min(4.5, Math.max(1.8, plan.totalDuration * 0.55)),
+            text: plan.onScreenHook || plan.hookText,
+            style: "bold_pop",
+            x: 0.5,
+            y: 0.18,
+            scale: 1.05,
+            customColor: "#FBBF24",
+            animIn: "pop",
+            animOut: "fade",
+          },
+        ],
+      }));
+      seekTo(0);
+      showToast(`قلاب و تیتر اینترو (${plan.style}) در ابتدای تایم‌لاین درج شد.`);
+    },
+    onAddBridgeToTimeline: (bridge: RetentionBridgePhrase) => {
+      commitState((prev) => ({
+        ...prev,
+        textOverlays: [
+          ...prev.textOverlays,
+          {
+            id: createSegmentId("bridge_txt"),
+            start: Number(Math.max(0, bridge.time).toFixed(2)),
+            end: Number(Math.min(duration, bridge.time + 3.2).toFixed(2)),
+            text: bridge.text,
+            style: "callout",
+            x: 0.5,
+            y: 0.2,
+            scale: 0.96,
+            animIn: "slide_up",
+            animOut: "fade",
+          },
+        ],
+      }));
+      seekTo(bridge.time);
+      showToast("جمله پل نگه‌دارنده به تایم‌لاین اضافه شد.");
+    },
+    onApplyDropFix: (drop: RetentionDropPoint) => {
+      commitState((prev) => ({
+        ...prev,
+        segments: prev.segments.map((s) =>
+          s.start <= drop.time && s.end >= drop.time
+            ? {
+                ...s,
+                zoomLevel: Math.max(s.zoomLevel || 1, 1.12),
+                effect: s.effect === "none" ? "punch_in" : s.effect,
+              }
+            : s
+        ),
+        ...(drop.suggestedText
+          ? {
+              textOverlays: [
+                ...prev.textOverlays,
+                {
+                  id: createSegmentId("drop_fix"),
+                  start: Number(drop.time.toFixed(2)),
+                  end: Number(Math.min(duration, drop.time + 2.6).toFixed(2)),
+                  text: drop.suggestedText,
+                  style: "bold_pop" as TextStyleId,
+                  x: 0.5,
+                  y: 0.78,
+                  scale: 0.92,
+                },
+              ],
+            }
+          : {}),
+      }));
+      seekTo(drop.time);
+      showToast("پیشنهاد کاهش افت ریتم روی تایم‌لاین اعمال شد.");
+    },
+  };
+
+  const handleSyncCurrentToCloud = async () => {
+    if (!authState.user) {
+      setAccountModalOpen(true);
+      return;
+    }
+    setCloudSyncing(true);
+    setCloudError(null);
+    try {
+      await saveCloudProject(authState.user.uid, {
+        projectId: PROJECT_ID,
+        name: projectName,
+        channelMode,
+        aspectRatio,
+        targetMinutes,
+        duration,
+        version: 1,
+        isDemoMode,
+        isDemoFacecam,
+        facecamName,
+        facecamConfig,
+        editorState: state,
+      });
+      setCloudLastSavedAt(Date.now());
+      showToast("پروژه در فضای ابری اختصاصی حساب شما ذخیره شد.");
+    } catch (err) {
+      setCloudError(
+        err instanceof Error
+          ? err.message
+          : "ذخیره ابری انجام نشد. تنظیمات اتصال یا قوانین Firestore را بررسی کنید."
+      );
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleLoadCloudProject = async (projectId: string) => {
+    if (!authState.user) return;
+    setCloudError(null);
+    try {
+      const docData = await loadCloudProject(authState.user.uid, projectId);
+      if (!docData) {
+        setCloudError("پروژه ابری مورد نظر یافت نشد.");
+        return;
+      }
+      setProjectName(docData.name);
+      setChannelMode(docData.channelMode);
+      setAspectRatio(docData.aspectRatio);
+      setTargetMinutes(docData.targetMinutes);
+      setDuration(Math.max(10, docData.duration || DEMO_DURATION));
+      setFacecamConfig(docData.facecamConfig);
+      commitState(() => docData.editorState);
+      setCloudLastSavedAt(docData.updatedAtMs);
+      showToast(`پروژه ابری «${docData.name}» بازیابی شد.`);
+    } catch {
+      setCloudError("باز کردن پروژه ابری ناموفق بود.");
+    }
+  };
+
+  const handleDockDragStart = (mode: "desktop" | "mobile", e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dockDragRef.current = {
+      mode,
+      startY: e.clientY,
+      startSize: mode === "desktop" ? desktopDockHeight : mobilePreviewHeight,
+    };
+  };
+
+  const handleDockDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dockDragRef.current;
+    if (!drag) return;
+    const dy = e.clientY - drag.startY;
+    if (drag.mode === "desktop") {
+      // Dragging handle UP (negative dy) makes bottom dock taller
+      const next = Math.max(200, Math.min(620, Math.round(drag.startSize - dy)));
+      setDesktopDockHeight(next);
+    } else {
+      // Dragging handle DOWN (positive dy) makes mobile preview taller
+      const next = Math.max(120, Math.min(420, Math.round(drag.startSize + dy)));
+      setMobilePreviewHeight(next);
+    }
+  };
+
+  const handleDockDragEnd = () => {
+    const drag = dockDragRef.current;
+    if (!drag) return;
+    dockDragRef.current = null;
+    try {
+      if (drag.mode === "desktop") {
+        window.localStorage.setItem("remix_desktop_dock_h", String(desktopDockHeight));
+      } else {
+        window.localStorage.setItem("remix_mobile_preview_h", String(mobilePreviewHeight));
+      }
+    } catch {
+      // ignore storage errors
+    }
   };
 
   return (
@@ -3321,6 +3909,7 @@ export default function App() {
         keptDurationLabel={formatCompactClock(keptDuration)}
         sourceDurationLabel={formatCompactClock(duration)}
         onUploadClick={() => fileInputRef.current?.click()}
+        onClearVideo={handleClearMainVideo}
         onUseDemo={handleUseDemo}
         onSaveProject={handleSaveProject}
         onOpenProjectManager={() => {
@@ -3328,8 +3917,14 @@ export default function App() {
           void listProjectSnapshots(PROJECT_ID).then(setSnapshots).catch(() => {});
           setProjectModalOpen(true);
         }}
+        onOpenAccount={() => setAccountModalOpen(true)}
         onExportClick={() => setExportOpen(true)}
         savedNotice={savedNotice}
+        signedInLabel={
+          authState.user
+            ? authState.user.displayName || authState.user.email?.split("@")[0] || "حساب فعال"
+            : null
+        }
       />
 
       {/* Main Responsive Workspace */}
@@ -3345,16 +3940,67 @@ export default function App() {
 
         {/* Center Monitor + Dock */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-          {/* Preview Monitor Frame */}
-          <div className="shrink-0 lg:flex-1 lg:min-h-[260px] flex flex-col bg-[#080A0E]">
-            <div className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+          {/* Preview Monitor Frame (resizable on mobile) */}
+          <div
+            style={{ height: undefined }}
+            className="shrink-0 lg:flex-1 lg:min-h-[220px] flex flex-col bg-[#080A0E]"
+          >
+            {/* Clean Main Video Source Strip (makes uploading & deleting video effortless) */}
+            <div className="shrink-0 px-3 sm:px-4 h-9 flex items-center justify-between gap-2 bg-[#0B0E14] border-b border-white/[0.06] text-[11px]">
+              <div className="min-w-0 flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    isDemoMode ? "bg-slate-500" : "bg-emerald-400"
+                  }`}
+                />
+                <span className="truncate font-medium text-slate-200">
+                  {isDemoMode ? "ویدیوی نمونه (آماده برای آپلود ویدیوی اصلی)" : projectName}
+                </span>
+                {sourceVideoSize && !isDemoMode && (
+                  <span className="hidden sm:inline font-mono-num text-[10px] text-slate-500 shrink-0">
+                    {sourceVideoSize.width}×{sourceVideoSize.height}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white/[0.06] hover:bg-amber-500/20 hover:text-amber-200 text-slate-200 cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3 h-3" />
+                  {isDemoMode ? "آپلود ویدیو" : "تغییر ویدیو"}
+                </button>
+                {!isDemoMode && (
+                  <button
+                    type="button"
+                    onClick={handleClearMainVideo}
+                    data-testid="clear-main-video-btn"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    پاک کردن ویدیو
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-3 overflow-hidden lg:h-auto"
+              style={
+                typeof window !== "undefined" && window.innerWidth < 1024
+                  ? { height: `${mobilePreviewHeight}px` }
+                  : undefined
+              }
+            >
               <div
-                className={`relative rounded-lg overflow-hidden border border-white/[0.1] bg-black shadow-2xl ${
+                className={`relative rounded-xl overflow-hidden border border-white/[0.1] bg-black shadow-2xl ${
                   aspectRatio === "9:16"
                     ? "h-[210px] sm:h-[260px] lg:h-full aspect-[9/16]"
                     : aspectRatio === "1:1"
                     ? "h-[210px] sm:h-[260px] lg:h-full aspect-square"
-                    : "w-full max-w-[780px] aspect-video max-h-[38vh] lg:max-h-full"
+                    : "w-full max-w-[820px] aspect-video max-h-[38vh] lg:max-h-full"
                 }`}
               >
                 <canvas
@@ -3365,10 +4011,10 @@ export default function App() {
               </div>
             </div>
 
-            {/* Clean Transport Bar */}
+            {/* Clean Transport Bar with finer manual step & speed controls */}
             <div className="h-11 shrink-0 px-3 sm:px-4 flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0D1016]">
               <div className="flex items-center gap-1 text-[11px] sm:text-xs font-mono-num min-w-0 shrink-0">
-                <span className="text-amber-400">
+                <span className="text-amber-400 font-semibold">
                   {formatCompactClock(currentTime)}
                 </span>
                 <span className="text-slate-600">/</span>
@@ -3377,20 +4023,28 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => seekTo(Math.max(0, currentTime - 10))}
-                  className="p-1.5 text-slate-300 hover:text-white rounded-md cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-white rounded-md cursor-pointer"
                   title="۱۰ ثانیه عقب"
                 >
                   <SkipForward className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
+                  onClick={() => seekTo(Math.max(0, currentTime - 1))}
+                  className="hidden sm:inline-flex px-1.5 py-1 text-[10px] font-mono-num text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] rounded cursor-pointer"
+                  title="۱ ثانیه عقب"
+                >
+                  -1s
+                </button>
+                <button
+                  type="button"
                   onClick={togglePlay}
-                  className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-amber-500 hover:bg-amber-400 text-[#0B0D11] cursor-pointer"
-                  title="پخش / توقف"
+                  className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full bg-amber-500 hover:bg-amber-400 text-[#0B0D11] cursor-pointer shadow-md"
+                  title="پخش / توقف (Space)"
                 >
                   {isPlaying ? (
                     <Pause className="w-4 h-4 fill-current" />
@@ -3400,8 +4054,16 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => seekTo(Math.min(duration, currentTime + 1))}
+                  className="hidden sm:inline-flex px-1.5 py-1 text-[10px] font-mono-num text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] rounded cursor-pointer"
+                  title="۱ ثانیه جلو"
+                >
+                  +1s
+                </button>
+                <button
+                  type="button"
                   onClick={() => seekTo(Math.min(duration, currentTime + 10))}
-                  className="p-1.5 text-slate-300 hover:text-white rounded-md cursor-pointer"
+                  className="p-1.5 text-slate-400 hover:text-white rounded-md cursor-pointer"
                   title="۱۰ ثانیه جلو"
                 >
                   <SkipBack className="w-4 h-4" />
@@ -3409,12 +4071,25 @@ export default function App() {
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
+                <select
+                  value={String(playbackSpeed)}
+                  onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+                  aria-label="سرعت پخش"
+                  title="سرعت پیش‌نمایش"
+                  className="hidden sm:inline-block h-7 px-1.5 text-[11px] font-mono-num bg-white/[0.05] border border-white/[0.08] rounded text-slate-200 cursor-pointer"
+                >
+                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((sp) => (
+                    <option key={sp} value={String(sp)}>
+                      {sp}x
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   disabled={historyPast.length === 0}
                   onClick={handleUndo}
                   className="p-1.5 text-slate-400 hover:text-slate-100 disabled:opacity-30 cursor-pointer"
-                  title="واگرد"
+                  title="واگرد (Ctrl+Z)"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
                 </button>
@@ -3423,7 +4098,7 @@ export default function App() {
                   disabled={historyFuture.length === 0}
                   onClick={handleRedo}
                   className="p-1.5 text-slate-400 hover:text-slate-100 disabled:opacity-30 cursor-pointer"
-                  title="ازنو"
+                  title="ازنو (Ctrl+Y)"
                 >
                   <Redo2 className="w-3.5 h-3.5" />
                 </button>
@@ -3442,60 +4117,151 @@ export default function App() {
               </div>
             </div>
 
-            {/* Desktop Inline AI Quick Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleRunAiEdit(quickPrompt);
-              }}
-              className="hidden lg:flex h-12 shrink-0 px-3 items-center gap-2 border-t border-white/[0.06] bg-[#10141C]"
-            >
-              <button
-                type="button"
-                disabled={aiLoading}
-                onClick={() =>
-                  void handleRunAiEdit(
-                    `این ویدیو (${activeModeConfig.name}) را به یک ویدیوی جذاب حدود ${targetMinutes} دقیقه‌ای خلاصه کن با تمرکز روی لحظات کلیدی و رمپ سرعت مناسب.`
-                  )
-                }
-                className="h-8 px-3 text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 rounded-lg whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45"
-              >
-                خلاصه {targetMinutes} دقیقه‌ای
-              </button>
-              <input
-                type="text"
-                value={quickPrompt}
-                onChange={(e) => setQuickPrompt(e.target.value)}
-                placeholder={activeModeConfig.aiPromptPlaceholder}
-                className="flex-1 min-w-0 h-8 px-3 text-xs bg-[#171B24] border border-white/[0.08] rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/70"
-              />
-              {pendingImageSuggestionsCount > 0 && !imageModalOpen && (
+            {/* Desktop Manual Quick-Edit Bar (clean, zero clutter; AI prompt expands on demand) */}
+            <div className="hidden lg:flex h-10 shrink-0 px-3 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#10141C]">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <button
                   type="button"
-                  onClick={() => setImageModalOpen(true)}
-                  className="inline-flex items-center gap-1 h-8 px-2.5 text-[11px] font-semibold bg-amber-500/18 hover:bg-amber-500/28 border border-amber-500/40 text-amber-200 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={handleSplitSelectedAtPlayhead}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-amber-500/20 hover:text-amber-200 text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 >
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  پیشنهاد عکس ({pendingImageSuggestionsCount})
+                  <Scissors className="w-3.5 h-3.5 text-amber-400" />
+                  برش در زمان فعلی
                 </button>
-              )}
-              <button
-                type="submit"
-                disabled={aiLoading || !quickPrompt.trim()}
-                className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-[#0B0D11] rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {aiLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Wand2 className="w-3.5 h-3.5" />
+                <button
+                  type="button"
+                  onClick={() => handleAddText("متن جدید", "bold_pop")}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Type className="w-3.5 h-3.5 text-sky-300" />
+                  متن
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddMeme("shocked_cat", "واکنش!")}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Smile className="w-3.5 h-3.5 text-pink-300" />
+                  میم
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddFxClip("shake")}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-orange-300" />
+                  افکت
+                </button>
+                <button
+                  type="button"
+                  onClick={() => audioInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Music2 className="w-3.5 h-3.5 text-emerald-300" />
+                  صدا
+                </button>
+                <button
+                  type="button"
+                  disabled={!selection}
+                  onClick={handleDeleteSelectedPermanent}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold bg-red-500/12 hover:bg-red-500/24 text-red-300 border border-red-500/25 disabled:opacity-35 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  پاک کردن انتخاب
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {pendingImageSuggestionsCount > 0 && !imageModalOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setImageModalOpen(true)}
+                    className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-semibold bg-amber-500/18 hover:bg-amber-500/28 border border-amber-500/40 text-amber-200 rounded-md whitespace-nowrap cursor-pointer"
+                  >
+                    <ImagePlus className="w-3 h-3" />
+                    عکس ({pendingImageSuggestionsCount})
+                  </button>
                 )}
-                اجرا
-              </button>
-            </form>
+                <button
+                  type="button"
+                  onClick={() => setAiBarOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold rounded-md border cursor-pointer whitespace-nowrap ${
+                    aiBarOpen
+                      ? "bg-amber-500/20 border-amber-500/45 text-amber-300"
+                      : "bg-white/[0.04] border-white/[0.1] text-slate-300 hover:border-amber-500/40"
+                  }`}
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  دستیار AI
+                </button>
+              </div>
+            </div>
+
+            {/* Collapsible AI Prompt Bar (hidden by default so manual editing gets maximum screen space) */}
+            {aiBarOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleRunAiEdit(quickPrompt);
+                }}
+                className="hidden lg:flex h-11 shrink-0 px-3 items-center gap-2 border-t border-white/[0.06] bg-[#131722]"
+              >
+                <button
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={() =>
+                    void handleRunAiEdit(
+                      `این ویدیو (${activeModeConfig.name}) را به یک ویدیوی جذاب حدود ${targetMinutes} دقیقه‌ای خلاصه کن با تمرکز روی لحظات کلیدی و رمپ سرعت مناسب.`
+                    )
+                  }
+                  className="h-7 px-2.5 text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45"
+                >
+                  خلاصه {targetMinutes} دقیقه‌ای
+                </button>
+                <input
+                  type="text"
+                  value={quickPrompt}
+                  onChange={(e) => setQuickPrompt(e.target.value)}
+                  placeholder={activeModeConfig.aiPromptPlaceholder}
+                  className="flex-1 min-w-0 h-7 px-3 text-xs bg-[#171B24] border border-white/[0.08] rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/70"
+                />
+                <button
+                  type="submit"
+                  disabled={aiLoading || !quickPrompt.trim()}
+                  className="inline-flex items-center gap-1 h-7 px-3 text-[11px] font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-45 text-[#0B0D11] rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {aiLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Wand2 className="w-3.5 h-3.5" />
+                  )}
+                  اجرا
+                </button>
+              </form>
+            )}
+          </div>
+
+          {/* Desktop Resizable Splitter Handle */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="تنظیم ارتفاع بخش پایین و تایم‌لاین"
+            data-testid="desktop-dock-resizer"
+            onPointerDown={(e) => handleDockDragStart("desktop", e)}
+            onPointerMove={handleDockDragMove}
+            onPointerUp={handleDockDragEnd}
+            onPointerCancel={handleDockDragEnd}
+            className="hidden lg:flex h-2 shrink-0 items-center justify-center bg-[#0D1016] hover:bg-amber-500/20 border-t border-white/[0.08] cursor-ns-resize touch-none transition-colors group"
+          >
+            <GripHorizontal className="w-4 h-3 text-slate-600 group-hover:text-amber-300" />
           </div>
 
           {/* Desktop Bottom Dock: Switch cleanly between Segments List & Timeline */}
-          <div className="hidden lg:flex flex-col h-[332px] shrink-0 border-t border-white/[0.08] bg-[#0D1016] min-h-0">
+          <div
+            style={{ height: `${desktopDockHeight}px` }}
+            data-testid="desktop-bottom-dock"
+            className="hidden lg:flex flex-col shrink-0 bg-[#0D1016] min-h-0"
+          >
             <div className="h-9 shrink-0 px-3 flex items-center justify-between border-b border-white/[0.07] bg-[#11141B]">
               <div className="flex items-center gap-1">
                 <button
@@ -3595,6 +4361,10 @@ export default function App() {
                   onRedo={handleRedo}
                   onSplitAtPlayhead={handleSplitSelectedAtPlayhead}
                   onToggleDeleteSelected={handleDeleteSelected}
+                  onDeleteSelectedPermanent={handleDeleteSelectedPermanent}
+                  onDuplicateSelected={handleDuplicateSelected}
+                  onZoomFit={handleZoomFit}
+                  onClearTrack={handleClearTrack}
                   onKeepOnlySelected={() => {
                     if (selection?.type === "segment") {
                       handleKeepOnlySegment(selection.id);
@@ -3663,6 +4433,8 @@ export default function App() {
                     }))
                   }
                   onUpdateTextOverlay={handleUpdateText}
+                  onUpdateSegment={handleUpdateSegment}
+                  onUpdateSfxEvent={handleUpdateSfxEvent}
                   onOpenProxyManager={() => {
                     void refreshProxyDiskUsage();
                     setProjectModalOpen(true);
@@ -3670,6 +4442,21 @@ export default function App() {
                 />
               )}
             </div>
+          </div>
+
+          {/* Mobile Resizable Splitter Handle */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="تنظیم اندازه پیش‌نمایش و پنل پایین در موبایل"
+            data-testid="mobile-dock-resizer"
+            onPointerDown={(e) => handleDockDragStart("mobile", e)}
+            onPointerMove={handleDockDragMove}
+            onPointerUp={handleDockDragEnd}
+            onPointerCancel={handleDockDragEnd}
+            className="lg:hidden h-3 shrink-0 flex items-center justify-center bg-[#11141B] border-t border-white/[0.08] cursor-ns-resize touch-none"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/25" />
           </div>
 
           {/* Mobile Active Section Panel */}
@@ -3726,6 +4513,10 @@ export default function App() {
                 onRedo={handleRedo}
                 onSplitAtPlayhead={handleSplitSelectedAtPlayhead}
                 onToggleDeleteSelected={handleDeleteSelected}
+                onDeleteSelectedPermanent={handleDeleteSelectedPermanent}
+                onDuplicateSelected={handleDuplicateSelected}
+                onZoomFit={handleZoomFit}
+                onClearTrack={handleClearTrack}
                 onKeepOnlySelected={() => {
                   if (selection?.type === "segment") {
                     handleKeepOnlySegment(selection.id);
@@ -3794,6 +4585,8 @@ export default function App() {
                   }))
                 }
                 onUpdateTextOverlay={handleUpdateText}
+                onUpdateSegment={handleUpdateSegment}
+                onUpdateSfxEvent={handleUpdateSfxEvent}
                 onOpenProxyManager={() => {
                   void refreshProxyDiskUsage();
                   setProjectModalOpen(true);
@@ -3812,11 +4605,13 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="lg:hidden h-[58px] shrink-0 grid grid-cols-6 bg-[#0F1219] border-t border-white/[0.09] px-1">
+      <nav className="lg:hidden h-[58px] shrink-0 flex items-stretch overflow-x-auto bg-[#0F1219] border-t border-white/[0.09] px-1 gap-0.5">
         {(
           [
             { id: "segments", label: "بخش‌ها", icon: ListChecks },
             { id: "timeline", label: "تایم‌لاین", icon: SlidersHorizontal },
+            { id: "shorts", label: "شورتز", icon: Scissors },
+            { id: "retention", label: "قلاب", icon: Flame },
             { id: "ai", label: "هوشمند", icon: Wand2 },
             { id: "facecam", label: "فیس‌کم", icon: Camera },
             { id: "subtitles", label: "متن", icon: Subtitles },
@@ -3830,7 +4625,7 @@ export default function App() {
               key={item.id}
               type="button"
               onClick={() => setMobileSection(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors ${
+              className={`flex-1 min-w-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer transition-colors shrink-0 ${
                 active ? "text-amber-400" : "text-slate-400"
               }`}
             >
@@ -3840,6 +4635,41 @@ export default function App() {
           );
         })}
       </nav>
+
+      {showWelcome && (
+        <WelcomeScreen
+          user={authState.user}
+          signingIn={authState.signingIn}
+          onStartEditing={(dontShowAgain) => {
+            if (dontShowAgain) {
+              try {
+                window.localStorage.setItem("remix_welcome_seen", "1");
+              } catch {
+                // ignore
+              }
+            }
+            setShowWelcome(false);
+          }}
+          onSignIn={() => void authState.signInWithGoogle()}
+        />
+      )}
+
+      <AccountModal
+        open={accountModalOpen}
+        user={authState.user}
+        signingIn={authState.signingIn}
+        authError={authState.authError}
+        currentProjectId={PROJECT_ID}
+        currentProjectName={projectName}
+        cloudSyncing={cloudSyncing}
+        cloudLastSavedAt={cloudLastSavedAt}
+        cloudError={cloudError}
+        onClose={() => setAccountModalOpen(false)}
+        onSignIn={() => void authState.signInWithGoogle()}
+        onLogout={() => void authState.logout()}
+        onSyncCurrentToCloud={handleSyncCurrentToCloud}
+        onLoadCloudProject={handleLoadCloudProject}
+      />
 
       <ExportModal
         open={exportOpen}

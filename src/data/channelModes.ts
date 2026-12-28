@@ -250,6 +250,210 @@ export const CHANNEL_MODES: ChannelModeConfig[] = [
     aiPersonaHint:
       "ویدیوهای دوبله خنده‌دار فیلم‌های کوتاه با تأکید روی هماهنگی دیالوگ، افکت صوتی سینمایی و پشت‌صحنه.",
   },
+  {
+    id: "vlog",
+    name: "ولاگ و روزمره",
+    shortName: "ولاگ",
+    tagline: "داستان روزانه، رفت‌وآمد سریع، لحظات صمیمی و موزیک ملایم",
+    defaultProjectName: "ولاگ روزمره — پارت جدید",
+    defaultSubTopic: "ولاگ روزمره و پشت‌صحنه واقعی",
+    defaultCustomText: "بریم سراغ ادامه روز!",
+    aiPromptPlaceholder:
+      "مثلاً: مسیرهای تکراری رو سریع کن، روی لحظات خنده‌دار و گفتگو زوم ملایم بزن...",
+    accentHex: "#FBBF24",
+    defaultCategories: ["intro", "climax", "reaction", "laugh", "dialogue", "other"],
+    priorities: [
+      { id: "hook_story", label: "شروع جذاب و معرفی داستان" },
+      { id: "broll", label: "نماهای حرکتی و فضا (رمپ سریع)" },
+      { id: "candid", label: "لحظات صمیمی و خنده‌دار" },
+    ],
+    defaultSelectedPriorities: ["hook_story", "broll", "candid"],
+    quickCommands: [
+      {
+        label: "ریتم تمیز ولاگ",
+        prompt:
+          "مکث‌های بی‌هدف و راه رفتن‌های طولانی را حذف یا با رمپ montage کوتاه کن و فقط لحظات داستانی و خنده‌دار را نگه دار.",
+      },
+      {
+        label: "مونتاژ طلایی روز",
+        prompt:
+          "فیلتر warm و ترنزیشن نرم بگذار، روی شروع بخش‌های جدید تیتر کوتاه فارسی اضافه کن.",
+      },
+    ],
+    imageIdeaHint: "نقشه مسیر، برچسب لوکیشن یا استیکر حال‌وهوای روزمره",
+    aiPersonaHint:
+      "ویدیوهای ولاگ و سفر/روزمره با ریتم روان، کات طبیعی، موزیک متناسب و داستان‌گویی صمیمی.",
+  },
+  {
+    id: "reaction",
+    name: "ری‌اکشن و کامنتری",
+    shortName: "ری‌اکشن",
+    tagline: "واکنش لحظه‌ای روی ویدیو، مکث، زوم روی صورت و تحلیل طنز",
+    defaultProjectName: "ری‌اکشن و بررسی — ویدیوی جدید",
+    defaultSubTopic: "ری‌اکشن زنده و تحلیل لحظه‌به‌لحظه",
+    defaultCustomText: "اینجا رو ببین!",
+    aiPromptPlaceholder:
+      "مثلاً: هر جا متوقف می‌شیم زوم روی فیس‌کم بزن، روی لحظات عجیب افکت شوک بگذار...",
+    accentHex: "#22D3EE",
+    defaultCategories: ["reaction", "laugh", "climax", "dialogue", "fail", "other"],
+    priorities: [
+      { id: "big_reacts", label: "قوی‌ترین واکنش‌ها و شوک‌ها" },
+      { id: "commentary", label: "نکات و شوخی‌های کلیدی" },
+      { id: "replay", label: "صحنه آهسته لحظه مهم" },
+    ],
+    defaultSelectedPriorities: ["big_reacts", "commentary", "replay"],
+    quickCommands: [
+      {
+        label: "ری‌اکشن پرانرژی",
+        prompt:
+          "روی لحظات شوک و خنده از pip_zoom یا facecam_full و رمپ hero_slow استفاده کن تا واکنش‌ها کاملاً دیده شوند.",
+      },
+      {
+        label: "کات تیز کامنتری",
+        prompt:
+          "سکوت‌های بین تحلیل‌ها را کوتاه کن و برای هر نکته کلیدی یک کپشن کوتاه و واضح بگذار.",
+      },
+    ],
+    imageIdeaHint: "میم تعجب، فلش اشاره به صحنه یا کارت امتیازدهی طنز",
+    aiPersonaHint:
+      "ویدیوهای ری‌اکشن و کامنتری با تأکید روی صورت مجری، فریز-فریم، بازپخش کوتاه و میم‌های بجا.",
+  },
+  {
+    id: "podcast",
+    name: "پادکست و گفتگو",
+    shortName: "پادکست",
+    tagline: "مناظره، داستان واقعی، هایلایت‌های کوتاه و زیرنویس خوانا",
+    defaultProjectName: "پادکست و گپ خودمونی",
+    defaultSubTopic: "گفتگو، تجربه و نکات جذاب",
+    defaultCustomText: "نکته طلایی این قسمت",
+    aiPromptPlaceholder:
+      "مثلاً: جمله‌های پربازدید رو برای شورتز جدا کن، مکث‌ها و تپق‌ها رو کوتاه کن...",
+    accentHex: "#818CF8",
+    defaultCategories: ["dialogue", "climax", "laugh", "reaction", "intro", "other"],
+    priorities: [
+      { id: "golden_quotes", label: "جملات طلایی و نقل‌قول" },
+      { id: "stories", label: "داستان‌ها و خاطرات جذاب" },
+      { id: "debates", label: "بحث‌های داغ و اختلاف نظر" },
+    ],
+    defaultSelectedPriorities: ["golden_quotes", "stories", "debates"],
+    quickCommands: [
+      {
+        label: "هایلایت پادکست + زیرنویس",
+        prompt:
+          "تپق‌ها و سکوت‌های طولانی را حذف کن، روی جملات مهم زوم خیلی آرام و زیرنویس خوانا اضافه کن.",
+      },
+      {
+        label: "نسخه آماده شورتز",
+        prompt:
+          "قوی‌ترین داستان ۴۵ ثانیه‌ای را با شروعی صریح و بدون مقدمه اضافه آماده کن.",
+      },
+    ],
+    imageIdeaHint: "کارت نقل‌قول تمیز، نمودار ساده یا عنوان فصل گفتگو",
+    aiPersonaHint:
+      "پادکست و گفتگوی تصویری با تمرکز بر وضوح صدا، کات‌های تمیز بدون اغراق در افکت و زیرنویس دقیق.",
+  },
+  {
+    id: "tech",
+    name: "تکنولوژی و بررسی",
+    shortName: "تک و بررسی",
+    tagline: "آنباکس، مقایسه دقیق، تست واقعی و جمع‌بندی بی‌طرفانه",
+    defaultProjectName: "بررسی و مقایسه — قسمت جدید",
+    defaultSubTopic: "تست واقعی و مقایسه مشخصات",
+    defaultCustomText: "ارزش خرید داره یا نه؟",
+    aiPromptPlaceholder:
+      "مثلاً: بخش آنباکس رو سریع کن، روی جمع‌بندی و نقاط ضعف تیتر واضح بگذار...",
+    accentHex: "#38BDF8",
+    defaultCategories: ["intro", "buy", "climax", "dialogue", "reaction", "other"],
+    priorities: [
+      { id: "verdict", label: "جمع‌بندی و ارزش خرید" },
+      { id: "comparison", label: "مقایسه مستقیم و تست‌ها" },
+      { id: "unbox", label: "آنباکس سریع (کوتاه)" },
+    ],
+    defaultSelectedPriorities: ["verdict", "comparison", "unbox"],
+    quickCommands: [
+      {
+        label: "بررسی مدرن و سریع",
+        prompt:
+          "قسمت‌های بازکردن جعبه و توضیحات تکراری را کوتاه کن، تیترهای lower_third تمیز برای مشخصات بگذار.",
+      },
+      {
+        label: "شروع با نتیجه تست",
+        prompt:
+          "یک جمله قلاب درباره نتیجه تست واقعی در ابتدای ویدیو بگذار و از افکت‌های شلوغ پرهیز کن.",
+      },
+    ],
+    imageIdeaHint: "جدول مقایسه دو محصول، تیک و ضربدر یا نشان ارزش خرید",
+    aiPersonaHint:
+      "ویدیوی بررسی تکنولوژی و گجت با ادیت مینیمال، گرافیک تمیز، تمرکز روی تست واقعی و جمع‌بندی صریح.",
+  },
+  {
+    id: "horror",
+    name: "ماجرای ترسناک و رازآلود",
+    shortName: "رازآلود",
+    tagline: "فضاسازی تعلیق، سکوت هدفمند، افکت زیرپوستی و اوج داستان",
+    defaultProjectName: "داستان ترسناک — پرونده جدید",
+    defaultSubTopic: "روایت رازآلود و تعلیق‌دار",
+    defaultCustomText: "اینجا همه‌چیز عوض شد...",
+    aiPromptPlaceholder:
+      "مثلاً: فیلتر تیره و کنتراست بالا بگذار، قبل از اوج داستان سکوت و افکت تنش بزن...",
+    accentHex: "#EF4444",
+    defaultCategories: ["intro", "climax", "dialogue", "reaction", "other"],
+    priorities: [
+      { id: "suspense", label: "فضاسازی و لحظات تعلیق" },
+      { id: "twist", label: "پیچش و گره‌گشایی داستان" },
+      { id: "scares", label: "اوج ترس و واکنش" },
+    ],
+    defaultSelectedPriorities: ["suspense", "twist", "scares"],
+    quickCommands: [
+      {
+        label: "ادیت سینمایی دلهره‌آور",
+        prompt:
+          "فیلتر moody/noir با vignette ملایم بگذار، روی پیچش داستان از افکت suspense و زوم آهسته استفاده کن.",
+      },
+      {
+        label: "تعلیق بدون افکت اضافه",
+        prompt:
+          "به‌جای میم‌های شلوغ، از مکث هدفمند و تغییر ریتم برای نگه‌داشتن مخاطب تا پایان استفاده کن.",
+      },
+    ],
+    imageIdeaHint: "تصویر رازآلود کم‌نور، برچسب زمان وقوع یا نشان پرونده",
+    aiPersonaHint:
+      "داستان ترسناک و تئوری/رازآلود با نور تیره، تعلیق حساب‌شده، بدون میم‌های بی‌ربط و با پایان ضربه‌دار.",
+  },
+  {
+    id: "cooking",
+    name: "آشپزی و تست غذا",
+    shortName: "آشپزی",
+    tagline: "مراحل سریع، تایم‌لپس تمیز، کلوزآپ خوش‌رنگ و امتیاز طعم",
+    defaultProjectName: "آموزش و تست غذا — پارت جدید",
+    defaultSubTopic: "آماده‌سازی سریع و تست نهایی",
+    defaultCustomText: "ببین چه بافتی گرفت!",
+    aiPromptPlaceholder:
+      "مثلاً: مراحل خرد کردن رو سریع کن، روی لحظه تست نهایی و امتیاز زوم و تیتر بگذار...",
+    accentHex: "#FB923C",
+    defaultCategories: ["intro", "climax", "reaction", "laugh", "fail", "other"],
+    priorities: [
+      { id: "hero_shot", label: "نمایش نتیجه نهایی در شروع" },
+      { id: "steps", label: "مراحل اصلی (سریع و خوانا)" },
+      { id: "taste", label: "لحظه تست طعم و امتیاز" },
+    ],
+    defaultSelectedPriorities: ["hero_shot", "steps", "taste"],
+    quickCommands: [
+      {
+        label: "تایم‌لپس آشپزی جذاب",
+        prompt:
+          "کارهای تکراری را با رمپ montage سریع کن، رنگ warm/vibrant بگذار و نتیجه نهایی را در اول ویدیو نشان بده.",
+      },
+      {
+        label: "ادیت تست و امتیازدهی",
+        prompt:
+          "روی لحظه تست اولین لقمه زوم نرم و تیتر امتیاز فارسی بگذار و سوتی‌های آشپزخانه را نگه دار.",
+      },
+    ],
+    imageIdeaHint: "کارت مواد اولیه، امتیاز ستاره‌ای طعم یا استیکر دود گرم",
+    aiPersonaHint:
+      "ویدیوی آشپزی و تست غذا با رنگ گرم و اشتهاآور، تایم‌لپس منظم و واکنش واقعی هنگام تست طعم.",
+  },
 ];
 
 export function getChannelModeConfig(modeId?: string | null): ChannelModeConfig {

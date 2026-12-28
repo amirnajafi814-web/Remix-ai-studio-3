@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile for Remix Studio cloud sync.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "CloudProject": {
+      "title": "CloudProject",
+      "description": "User-owned Remix Studio timeline project metadata and JSON-safe edit state (large video/audio binaries remain local in OPFS).",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "channelMode": {
+          "type": "string",
+          "enum": [
+            "football",
+            "boardgame",
+            "eating",
+            "jokes",
+            "shopping",
+            "dubbing",
+            "vlog",
+            "reaction",
+            "podcast",
+            "tech",
+            "horror",
+            "cooking"
+          ]
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16", "1:1"]
+        },
+        "targetMinutes": {
+          "type": "number"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "segmentCount": {
+          "type": "number"
+        },
+        "version": {
+          "type": "number"
+        },
+        "isDemoMode": {
+          "type": "boolean"
+        },
+        "isDemoFacecam": {
+          "type": "boolean"
+        },
+        "facecamName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "facecamConfig": {
+          "type": "object"
+        },
+        "editorState": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "name",
+        "channelMode",
+        "aspectRatio",
+        "targetMinutes",
+        "duration",
+        "segmentCount",
+        "version",
+        "isDemoMode",
+        "isDemoFacecam",
+        "facecamConfig",
+        "editorState",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSnapshot": {
+      "title": "CloudSnapshot",
+      "description": "Point-in-time recovery snapshot belonging to a user-owned cloud project.",
+      "type": "object",
+      "properties": {
+        "snapshotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["manual", "pre_ai", "pre_export", "recovery", "pre_shorts"]
+        },
+        "keptDurationSec": {
+          "type": "number"
+        },
+        "segmentCount": {
+          "type": "number"
+        },
+        "channelMode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16", "1:1"]
+        },
+        "editorState": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "snapshotId",
+        "projectId",
+        "ownerId",
+        "label",
+        "reason",
+        "keptDurationSec",
+        "segmentCount",
+        "channelMode",
+        "aspectRatio",
+        "editorState",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile isolated strictly to its owner."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CloudProject" },
+      "description": "Private cloud-synced Remix Studio projects scoped strictly to the owning user."
+    },
+    "/users/{userId}/projects/{projectId}/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/CloudSnapshot" },
+      "description": "Private recovery snapshots for a user-owned project, gated by parent project ownership."
+    }
+  }
+}
