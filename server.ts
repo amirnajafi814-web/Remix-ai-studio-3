@@ -4,6 +4,12 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
+import {
+  mapFriendlyAiError,
+  safeParseJsonObject,
+  sanitizeHookRetentionResponse,
+  sanitizeShortsList,
+} from "./src/utils/aiResponse";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -737,9 +743,88 @@ function normalizeSegments(raw: unknown[], duration: number) {
   return normalized;
 }
 
+const ALLOWED_MEMES_SET = new Set(AVAILABLE_MEMES);
+const ALLOWED_SFX_SET = new Set(AVAILABLE_SFX);
+const AI_PRIMARY_MODEL = "gemini-helium";
+
+function isRetryableAiError(error: unknown): boolean {
+  const errObj = error as { status?: number; code?: string; message?: string };
+  const status = typeof errObj?.status === "number" ? errObj.status : 0;
+  if (status === 429 || status === 500 || status === 502 || status === 503 || status === 504) {
+    return true;
+  }
+  const msg = String(errObj?.message || "");
+  return /ECONNRESET|ETIMEDOUT|fetch failed|timeout|timed out|overloaded|unavailable|socket hang up/i.test(msg);
+}
+
+async function callGeminiWithRetry<T>(
+  label: string,
+  fn: () => Promise<T>,
+  opts: { timeoutMs?: number; maxRetries?: number } = {}
+): Promise<T> {
+  const timeoutMs = opts.timeoutMs ?? 75_000;
+  const maxRetries = opts.maxRetries ?? 1;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        fn(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            const timeoutErr = new Error("timeout") as Error & { status?: number };
+            timeoutErr.status = 504;
+            reject(timeoutErr);
+          }, timeoutMs);
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+      return result;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      lastError = err;
+      const shouldRetry = attempt < maxRetries && isRetryableAiError(err);
+      console.warn(`[AI:${label}] attempt ${attempt + 1}/${maxRetries + 1} failed`, {
+        retry: shouldRetry,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      if (!shouldRetry) break;
+      const backoffMs = 700 * Math.pow(2, attempt) + Math.floor(Math.random() * 350);
+      await new Promise((r) => setTimeout(r, backoffMs));
+    }
+  }
+  throw lastError;
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: "20mb" }));
+
+  app.get("/api/ai-health", (_req, res) => {
+    const key = process.env.GEMINI_API_KEY;
+    const keyConfigured = Boolean(key && key !== "MY_GEMINI_API_KEY");
+    res.json({
+      ok: keyConfigured,
+      model: AI_PRIMARY_MODEL,
+      keyConfigured,
+      resilience: {
+        retryEnabled: true,
+        sanitizationEnabled: true,
+        jsonRepairEnabled: true,
+      },
+      endpoints: [
+        "/api/ai-edit",
+        "/api/ai-director",
+        "/api/ai-subtitles",
+        "/api/suggest-images",
+        "/api/generate-image",
+        "/api/ai-shorts",
+        "/api/ai-hook-retention",
+      ],
+      checkedAt: Date.now(),
+    });
+  });
 
   app.post("/api/ai-edit", async (req, res) => {
     try {
@@ -874,15 +959,12 @@ async function createServer() {
       if (Array.isArray(keyframes) && keyframes.length > 0) {
         const limited = keyframes.slice(0, 6);
         for (const kf of limited) {
-          const match =
-            typeof kf.dataUrl === "string"
-              ? kf.dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)
-              : null;
-          if (match) {
+          const safeImg = validateSafeDataUrl(kf?.dataUrl);
+          if (safeImg) {
             contentBlocks.push({
               type: "image",
-              mime_type: match[1],
-              data: match[2],
+              mime_type: safeImg.mimeType,
+              data: safeImg.data,
             });
             contentBlocks.push({
               type: "text",
@@ -894,41 +976,29 @@ async function createServer() {
 
       contentBlocks.push({ type: "text", text: textBlock });
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction: systemInstruction,
-        input: contentBlocks,
-        store: false,
-        generation_config: {
-          thinking_level: "low",
-        },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: EDIT_PLAN_SCHEMA,
-        },
-      });
+      const interaction = await callGeminiWithRetry("ai-edit", () =>
+        ai.interactions.create({
+          model: AI_PRIMARY_MODEL,
+          system_instruction: systemInstruction,
+          input: contentBlocks,
+          store: false,
+          generation_config: {
+            thinking_level: "low",
+          },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: EDIT_PLAN_SCHEMA,
+          },
+        })
+      );
 
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
+      const parsed = safeParseJsonObject(interaction.output_text);
+      if (!parsed) {
         res.status(502).json({
           error: "پاسخ معتبری از دستیار تدوین دریافت نشد. دوباره تلاش کنید.",
         });
         return;
-      }
-
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        const match = rawText.match(/\{[\s\S]*\}/);
-        if (!match) {
-          res.status(502).json({
-            error: "ساختار پاسخ هوش مصنوعی قابل خواندن نبود. دوباره تلاش کنید.",
-          });
-          return;
-        }
-        parsed = JSON.parse(match[0]);
       }
 
       const normalizedSegments = normalizeSegments(
@@ -1071,17 +1141,7 @@ async function createServer() {
       const errObj = error as { status?: number; message?: string };
       const status = typeof errObj?.status === "number" ? errObj.status : 500;
       const msg = errObj?.message || "خطا در ارتباط با سرویس هوش مصنوعی.";
-      let friendly = `خطا در پردازش دستور تدوین: ${msg}`;
-      if (status === 400 && /API_KEY/i.test(msg)) {
-        friendly =
-          "کلید API نامعتبر است. لطفاً کلید GEMINI_API_KEY را در بخش Settings > Secrets بررسی کنید.";
-      } else if (status === 403) {
-        friendly =
-          "دسترسی به API مجاز نیست. لطفاً کلید خود را در بخش Settings > Secrets بررسی کنید.";
-      } else if (status === 429) {
-        friendly =
-          "سهمیه درخواست‌های API موقتاً تمام شده است. چند لحظه صبر کنید یا پلن خود را در Settings > Secrets بررسی کنید.";
-      }
+      const friendly = mapFriendlyAiError(status, msg, "دستیار تدوین");
       console.error("[/api/ai-edit error]", status, msg);
       res.status(status >= 400 && status < 600 ? status : 500).json({
         error: friendly,
@@ -1209,15 +1269,12 @@ async function createServer() {
 
       if (Array.isArray(keyframes) && keyframes.length > 0) {
         for (const kf of keyframes.slice(0, 4)) {
-          const match =
-            typeof kf.dataUrl === "string"
-              ? kf.dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)
-              : null;
-          if (match) {
+          const safeImg = validateSafeDataUrl(kf?.dataUrl);
+          if (safeImg) {
             contentBlocks.push({
               type: "image",
-              mime_type: match[1],
-              data: match[2],
+              mime_type: safeImg.mimeType,
+              data: safeImg.data,
             });
             contentBlocks.push({
               type: "text",
@@ -1228,41 +1285,29 @@ async function createServer() {
       }
       contentBlocks.push({ type: "text", text: textBlock });
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction: systemInstruction,
-        input: contentBlocks,
-        store: false,
-        generation_config: {
-          thinking_level: "low",
-        },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: AI_DIRECTOR_SCHEMA,
-        },
-      });
+      const interaction = await callGeminiWithRetry("ai-director", () =>
+        ai.interactions.create({
+          model: AI_PRIMARY_MODEL,
+          system_instruction: systemInstruction,
+          input: contentBlocks,
+          store: false,
+          generation_config: {
+            thinking_level: "low",
+          },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: AI_DIRECTOR_SCHEMA,
+          },
+        })
+      );
 
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
+      const parsed = safeParseJsonObject(interaction.output_text);
+      if (!parsed) {
         res.status(502).json({
           error: "پاسخ معتبری از کارگردان هوشمند دریافت نشد. دوباره تلاش کنید.",
         });
         return;
-      }
-
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        const match = rawText.match(/\{[\s\S]*\}/);
-        if (!match) {
-          res.status(502).json({
-            error: "ساختار پاسخ کارگردان هوشمند قابل خواندن نبود.",
-          });
-          return;
-        }
-        parsed = JSON.parse(match[0]);
       }
 
       const safeTextStyles = [
@@ -1437,14 +1482,7 @@ async function createServer() {
       const errObj = error as { status?: number; message?: string };
       const status = typeof errObj?.status === "number" ? errObj.status : 500;
       const msg = errObj?.message || "خطا در ارتباط با سرویس هوش مصنوعی.";
-      let friendly = `خطا در کارگردان هوشمند: ${msg}`;
-      if (status === 400 && /API_KEY/i.test(msg)) {
-        friendly = "کلید API نامعتبر است. لطفاً کلید GEMINI_API_KEY را در Settings > Secrets بررسی کنید.";
-      } else if (status === 403) {
-        friendly = "دسترسی به API مجاز نیست. لطفاً کلید خود را در Settings > Secrets بررسی کنید.";
-      } else if (status === 429) {
-        friendly = "سهمیه API موقتاً پر شده است. لطفاً چند لحظه دیگر تلاش کنید.";
-      }
+      const friendly = mapFriendlyAiError(status, msg, "کارگردان هوشمند");
       console.error("[/api/ai-director error]", status, msg);
       res.status(status >= 400 && status < 600 ? status : 500).json({ error: friendly });
     }
@@ -1477,21 +1515,23 @@ async function createServer() {
       let transcriptText = "";
 
       if (audioBase64 && mimeType) {
-        const transInteraction = await audioAi.interactions.create({
-          model: "gemini-3.5-transcribe",
-          input: [
-            {
-              type: "audio",
-              data: audioBase64,
-              mime_type: mimeType,
-            },
-            {
-              type: "text",
-              text: "این فایل صوتی را دقیق و کامل به زبان فارسی رونویسی کن. فقط متن گفته‌شده را برگردان.",
-            },
-          ],
-          store: false,
-        });
+        const transInteraction = await callGeminiWithRetry("ai-transcribe", () =>
+          audioAi.interactions.create({
+            model: "gemini-3.5-transcribe",
+            input: [
+              {
+                type: "audio",
+                data: audioBase64,
+                mime_type: mimeType,
+              },
+              {
+                type: "text",
+                text: "این فایل صوتی را دقیق و کامل به زبان فارسی رونویسی کن. فقط متن گفته‌شده را برگردان.",
+              },
+            ],
+            store: false,
+          })
+        );
         transcriptText = transInteraction.output_text?.trim() || "";
       }
 
@@ -1533,29 +1573,23 @@ async function createServer() {
 استایل پیشنهادی: ${captionStyle}.
 موضوع:\n${topicHint?.trim()}`;
 
-      const subInteraction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction:
-          "تو متخصص زیرنویس فارسی یوتیوب برای کانال‌های چالشی و سرگرمی هستی. فقط خروجی JSON معتبر برگردان.",
-        input: subPrompt,
-        store: false,
-        generation_config: { thinking_level: "low" },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: subSchema,
-        },
-      });
+      const subInteraction = await callGeminiWithRetry("ai-subtitles", () =>
+        ai.interactions.create({
+          model: AI_PRIMARY_MODEL,
+          system_instruction:
+            "تو متخصص زیرنویس فارسی یوتیوب برای کانال‌های چالشی و سرگرمی هستی. فقط خروجی JSON معتبر برگردان.",
+          input: subPrompt,
+          store: false,
+          generation_config: { thinking_level: "low" },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: subSchema,
+          },
+        })
+      );
 
-      const raw = subInteraction.output_text?.trim();
-      if (!raw) {
-        res.status(502).json({
-          error: "پاسخ معتبری برای زیرنویس دریافت نشد.",
-        });
-        return;
-      }
-
-      const parsed = JSON.parse(raw) as {
+      const parsed = safeParseJsonObject(subInteraction.output_text) as {
         subtitles?: Array<{
           start: number;
           end: number;
@@ -1563,7 +1597,13 @@ async function createServer() {
           style?: string;
         }>;
         transcript?: string;
-      };
+      } | null;
+      if (!parsed) {
+        res.status(502).json({
+          error: "پاسخ معتبری برای زیرنویس دریافت نشد.",
+        });
+        return;
+      }
 
       const overlays = (Array.isArray(parsed.subtitles) ? parsed.subtitles : [])
         .map((item, idx) => {
@@ -1692,27 +1732,29 @@ async function createServer() {
         .filter(Boolean)
         .join("\n");
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction:
-          "تو کارگردان هنری یک کانال طنز و چالش یوتیوب هستی. هیچ عکسی نمی‌سازی؛ فقط پیشنهاد عکس‌های بامزه و توضیحی می‌دهی تا کاربر خودش اول اجازه دهد.",
-        input: promptText,
-        store: false,
-        generation_config: { thinking_level: "low" },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: suggestSchema,
-        },
-      });
+      const interaction = await callGeminiWithRetry("suggest-images", () =>
+        ai.interactions.create({
+          model: AI_PRIMARY_MODEL,
+          system_instruction:
+            "تو کارگردان هنری یک کانال طنز و چالش یوتیوب هستی. هیچ عکسی نمی‌سازی؛ فقط پیشنهاد عکس‌های بامزه و توضیحی می‌دهی تا کاربر خودش اول اجازه دهد.",
+          input: promptText,
+          store: false,
+          generation_config: { thinking_level: "low" },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: suggestSchema,
+          },
+        })
+      );
 
-      const raw = interaction.output_text?.trim();
-      if (!raw) {
+      const parsed = safeParseJsonObject(interaction.output_text) as {
+        suggestions?: Array<Record<string, unknown>>;
+      } | null;
+      if (!parsed) {
         res.status(502).json({ error: "پیشنهاد تصویری دریافت نشد." });
         return;
       }
-
-      const parsed = JSON.parse(raw) as { suggestions?: Array<Record<string, unknown>> };
       const suggestions = (Array.isArray(parsed.suggestions) ? parsed.suggestions : [])
         .map((img, idx) => {
           const title = typeof img.title === "string" ? img.title.trim().slice(0, 60) : "";
@@ -1814,15 +1856,20 @@ async function createServer() {
 
       contentBlocks.push({ type: "text", text: fullPrompt });
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-3.1-flash-lite-image",
-        input: contentBlocks,
-        response_format: {
-          type: "image",
-          aspect_ratio: "1:1",
-        },
-        store: false,
-      });
+      const interaction = await callGeminiWithRetry(
+        "generate-image",
+        () =>
+          ai.interactions.create({
+            model: "gemini-3.1-flash-lite-image",
+            input: contentBlocks,
+            response_format: {
+              type: "image",
+              aspect_ratio: "1:1",
+            },
+            store: false,
+          }),
+        { timeoutMs: 90_000, maxRetries: 1 }
+      );
 
       const outImg = interaction.output_image;
       if (!outImg?.data) {
@@ -1966,31 +2013,43 @@ ${JSON.stringify(subtitlesSummary)}
   ]
 }`;
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction: shortsSystem,
-        input: contentBlocks as never,
-        store: false,
-        generation_config: {
-          thinking_level: "low",
-        },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-        },
-      });
+      const interaction = await callGeminiWithRetry("ai-shorts", () =>
+        ai.interactions.create({
+          model: AI_PRIMARY_MODEL,
+          system_instruction: shortsSystem,
+          input: contentBlocks as never,
+          store: false,
+          generation_config: {
+            thinking_level: "low",
+          },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+          },
+        })
+      );
 
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
-        res.status(502).json({ error: "پاسخ خالی از هوش مصنوعی دریافت شد." });
+      const parsed = safeParseJsonObject(interaction.output_text);
+      if (!parsed) {
+        res.status(502).json({ error: "پاسخ معتبری از هوش مصنوعی شورتز دریافت نشد." });
         return;
       }
 
-      const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      const parsed = JSON.parse(cleaned);
+      const sanitizedShorts = sanitizeShortsList(
+        parsed.shorts,
+        duration,
+        minDur,
+        maxDur,
+        ALLOWED_MEMES_SET,
+        ALLOWED_SFX_SET
+      );
+
       res.json({
-        summary: String(parsed?.summary || "پیشنهاد شورتز آماده شد."),
-        shorts: Array.isArray(parsed?.shorts) ? parsed.shorts : [],
+        summary:
+          typeof parsed.summary === "string" && parsed.summary.trim()
+            ? parsed.summary.trim().slice(0, 300)
+            : "پیشنهاد شورتز آماده شد.",
+        shorts: sanitizedShorts,
       });
     } catch (error: unknown) {
       const errObj = error as { status?: number; message?: string };
@@ -1998,10 +2057,7 @@ ${JSON.stringify(subtitlesSummary)}
       const msg = errObj?.message || "خطا در تحلیل هوش مصنوعی شورتز.";
       console.error("[/api/ai-shorts error]", status, msg);
       res.status(status >= 400 && status < 600 ? status : 500).json({
-        error:
-          status === 429
-            ? "سهمیه API موقتاً تکمیل شده است. چند لحظه دیگر تلاش کنید."
-            : `خطا در ساخت پیشنهاد شورتز: ${msg}`,
+        error: mapFriendlyAiError(status, msg, "شورتز ساز"),
       });
     }
   });
@@ -2100,38 +2156,32 @@ ${JSON.stringify(subtitlesSummary)}
   "actionableFixes": ["پیشنهاد عملی کوتاه"]
 }`;
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-helium",
-        system_instruction: hookSystem,
-        input: contentBlocks as never,
-        store: false,
-        generation_config: {
-          thinking_level: "low",
-        },
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-        },
-      });
+      const interaction = await callGeminiWithRetry("ai-hook-retention", () =>
+        ai.interactions.create({
+          model: AI_PRIMARY_MODEL,
+          system_instruction: hookSystem,
+          input: contentBlocks as never,
+          store: false,
+          generation_config: {
+            thinking_level: "low",
+          },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+          },
+        })
+      );
 
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
-        res.status(502).json({ error: "پاسخ خالی از هوش مصنوعی دریافت شد." });
+      const parsed = safeParseJsonObject(interaction.output_text);
+      if (!parsed) {
+        res.status(502).json({ error: "پاسخ معتبری از تحلیل‌گر جذب مخاطب دریافت نشد." });
         return;
       }
 
-      const cleaned = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      const parsed = JSON.parse(cleaned);
+      const sanitized = sanitizeHookRetentionResponse(parsed, duration);
       res.json({
         isEstimated: true,
-        summary: String(parsed?.summary || ""),
-        overallEstimatedScore: Number(parsed?.overallEstimatedScore) || 70,
-        criteria: Array.isArray(parsed?.criteria) ? parsed.criteria : [],
-        hooks: Array.isArray(parsed?.hooks) ? parsed.hooks : [],
-        introPlans: Array.isArray(parsed?.introPlans) ? parsed.introPlans : [],
-        dropPoints: Array.isArray(parsed?.dropPoints) ? parsed.dropPoints : [],
-        bridges: Array.isArray(parsed?.bridges) ? parsed.bridges : [],
-        actionableFixes: Array.isArray(parsed?.actionableFixes) ? parsed.actionableFixes : [],
+        ...sanitized,
         realAnalytics: realAnalytics || undefined,
         createdAt: Date.now(),
       });
@@ -2141,10 +2191,7 @@ ${JSON.stringify(subtitlesSummary)}
       const msg = errObj?.message || "خطا در تحلیل Hook & Retention.";
       console.error("[/api/ai-hook-retention error]", status, msg);
       res.status(status >= 400 && status < 600 ? status : 500).json({
-        error:
-          status === 429
-            ? "سهمیه API موقتاً تکمیل شده است. چند لحظه دیگر تلاش کنید."
-            : `خطا در تحلیل جذب مخاطب: ${msg}`,
+        error: mapFriendlyAiError(status, msg, "تحلیل جذب مخاطب"),
       });
     }
   });

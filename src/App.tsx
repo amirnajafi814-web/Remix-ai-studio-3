@@ -106,6 +106,7 @@ import type {
   VideoSegment,
 } from "./types/editor";
 import { createAevfxClip } from "./utils/aevfxEngine";
+import { postAiJson } from "./utils/aiClient";
 import { renderCompositeFrame } from "./utils/canvasRenderer";
 import { loadCloudProject, saveCloudProject } from "./utils/cloudProjects";
 import { buildEditorStateFromShort } from "./utils/shortsPlanner";
@@ -856,6 +857,11 @@ export default function App() {
     }
   }, [muted, facecamConfig.volume, facecamConfig.gameplayVolume]);
 
+  // Sync manual noise cancelling slider directly to real-time Web Audio DSP preview chain
+  useEffect(() => {
+    sfxEngine.setNoiseReduction(facecamConfig.noiseReduction ?? 0);
+  }, [facecamConfig.noiseReduction]);
+
   const keptDuration = useMemo(
     () => getTotalEffectiveKeptDuration(state.segments),
     [state.segments]
@@ -1523,10 +1529,24 @@ export default function App() {
         duration >= 1800 ? 4 : 5
       );
 
-      const response = await fetch("/api/ai-edit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postAiJson<{
+        summary?: string;
+        segments?: Omit<VideoSegment, "id">[];
+        sfxEvents?: SfxEvent[];
+        memeEvents?: MemeEvent[];
+        textOverlays?: TextOverlay[];
+        imageSuggestions?: Array<{
+          title: string;
+          reason: string;
+          visualPrompt: string;
+          caption: string;
+          time: number;
+          duration?: number;
+          includeHosts?: boolean;
+        }>;
+      }>(
+        "/api/ai-edit",
+        {
           prompt: trimmed,
           channelMode,
           duration,
@@ -1541,13 +1561,9 @@ export default function App() {
             protected: Boolean(s.protected),
           })),
           keyframes,
-        }),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || "خطا در دریافت برنامه تدوین.");
-      }
+        },
+        { contextLabel: "دستیار تدوین" }
+      );
 
       const aiSegments: VideoSegment[] = (data.segments || []).map(
         (s: Omit<VideoSegment, "id">, idx: number) => ({
@@ -1706,7 +1722,7 @@ export default function App() {
   // Human-AI Co-Editing Director (calls /api/ai-director, shows 2-3 variants & conflicts modal before modifying state)
   const handleRunAiDirector = async (promptText: string) => {
     const trimmed = promptText.trim();
-    if (!trimmed) return;
+    if (!trimmed || aiDirectorLoading) return;
     setAiDirectorLoading(true);
     setAiError(null);
     setIsPlaying(false);
@@ -1717,10 +1733,9 @@ export default function App() {
         duration,
         duration >= 1800 ? 3 : 4
       );
-      const response = await fetch("/api/ai-director", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postAiJson<AiDirectorPlan>(
+        "/api/ai-director",
+        {
           prompt: trimmed,
           duration,
           channelMode,
@@ -1742,16 +1757,13 @@ export default function App() {
           })),
           aiHistory: aiHistory.slice(0, 6).map((h) => ({ prompt: h.prompt, summary: h.summary })),
           keyframes,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || "خطا در ارتباط با کارگردان هوشمند.");
-      }
+        },
+        { contextLabel: "کارگردان هوشمند" }
+      );
       if (!Array.isArray(data?.variants) || data.variants.length === 0) {
         throw new Error("نسخه پیشنهادی معتبری از کارگردان دریافت نشد.");
       }
-      setAiDirectorPlan(data as AiDirectorPlan);
+      setAiDirectorPlan(data);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "خطا در اجرای کارگردان هوشمند.";
       setAiError(msg);
@@ -1885,10 +1897,19 @@ export default function App() {
     setSuggestLoading(true);
     setSuggestError(null);
     try {
-      const response = await fetch("/api/suggest-images", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postAiJson<{
+        suggestions?: Array<{
+          title: string;
+          reason: string;
+          visualPrompt: string;
+          caption: string;
+          time: number;
+          duration?: number;
+          includeHosts?: boolean;
+        }>;
+      }>(
+        "/api/suggest-images",
+        {
           channelMode,
           videoTitle: projectName,
           duration,
@@ -1900,12 +1921,9 @@ export default function App() {
             label: s.label,
             keep: s.keep,
           })),
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || "خطا در دریافت پیشنهاد عکس.");
-      }
+        },
+        { contextLabel: "پیشنهاد عکس" }
+      );
       const next: ImageSuggestion[] = Array.isArray(data.suggestions)
         ? data.suggestions.map(
             (
@@ -1981,17 +1999,16 @@ export default function App() {
             }))
         : [];
 
-      const response = await fetch("/api/generate-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postAiJson<{ imageUrl?: string; error?: string }>(
+        "/api/generate-image",
+        {
           approved: true,
           visualPrompt: suggestion.visualPrompt,
           referenceImages,
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok || !data?.imageUrl) {
+        },
+        { timeoutMs: 110_000, contextLabel: "ساخت تصویر" }
+      );
+      if (!data?.imageUrl) {
         throw new Error(data?.error || "ساخت تصویر ناموفق بود.");
       }
 
@@ -2064,22 +2081,17 @@ export default function App() {
         }
       }
 
-      const response = await fetch("/api/ai-subtitles", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await postAiJson<{ subtitles?: TextOverlay[] }>(
+        "/api/ai-subtitles",
+        {
           audioBase64,
           mimeType,
           duration: Math.min(duration, 1800),
           style,
           topicHint: isTooLargeForBrowserDecode || isDemoMode ? topicHint : topicHint || projectName,
-        }),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || "خطا در تولید زیرنویس فارسی.");
-      }
+        },
+        { timeoutMs: 110_000, contextLabel: "زیرنویس هوشمند" }
+      );
 
       const newSubs: TextOverlay[] = Array.isArray(data.subtitles)
         ? data.subtitles
@@ -3386,6 +3398,9 @@ export default function App() {
     aiHistory,
     onRunAiEdit: (p: string, prio?: string) => void handleRunAiEdit(p, prio),
     onUpdateSegment: handleUpdateSegment,
+    noiseReduction: facecamConfig.noiseReduction ?? 0,
+    onNoiseReductionChange: (v: number) =>
+      setFacecamConfig((prev) => ({ ...prev, noiseReduction: v })),
     onApplySpeedRampAll: handleApplySpeedRampAll,
     onApplyFilter: (filter: FilterId) =>
       activeSegment && handleUpdateSegment(activeSegment.id, { filter }),

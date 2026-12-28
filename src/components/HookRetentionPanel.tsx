@@ -27,6 +27,7 @@ import {
   getIntroStyleLabel,
   parseYouTubeRetentionInput,
 } from "../utils/retentionAnalyzer";
+import { postAiJson } from "../utils/aiClient";
 import { formatTime } from "../utils/time";
 
 type InnerTab = "hooks" | "intro" | "retention" | "report";
@@ -90,11 +91,9 @@ export function HookRetentionPanel({
 
     try {
       const keyframes = captureKeyframes ? await captureKeyframes().catch(() => []) : [];
-      const res = await fetch("/api/ai-hook-retention", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: ctrl.signal,
-        body: JSON.stringify({
+      const data = await postAiJson<Partial<RetentionReport>>(
+        "/api/ai-hook-retention",
+        {
           projectTitle: projectName,
           duration: Math.max(5, duration),
           videoFormat,
@@ -115,13 +114,9 @@ export function HookRetentionPanel({
             text: t.text,
           })),
           keyframes,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error || "تحلیل جذب مخاطب ناموفق بود.");
-        return;
-      }
+        },
+        { signal: ctrl.signal, contextLabel: "تحلیل جذب مخاطب" }
+      );
       onReportChange({
         isEstimated: true,
         overallEstimatedScore: Number(data?.overallEstimatedScore) || 70,
@@ -141,7 +136,11 @@ export function HookRetentionPanel({
       if ((err as { name?: string })?.name === "AbortError") {
         setError("تحلیل توسط کاربر متوقف شد.");
       } else {
-        setError("خطا در ارتباط با سرور هوش مصنوعی.");
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : "خطا در ارتباط با سرور هوش مصنوعی."
+        );
       }
     } finally {
       setLoading(false);

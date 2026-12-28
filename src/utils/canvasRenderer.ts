@@ -1688,6 +1688,50 @@ function drawMemeOverlay(
   const preset = MEME_PRESETS.find((p) => p.id === meme.memeId);
   const imageUrl = meme.customImageUrl || preset?.imageUrl;
 
+  // Looping GIF-style motion for animated memes (renders live in preview AND MP4 export)
+  if (preset?.gifEffect) {
+    switch (preset.gifEffect) {
+      case "bounce": {
+        const yOff = -Math.abs(Math.sin(time * 6.5)) * baseSize * 0.08;
+        const sc = 1 + Math.abs(Math.sin(time * 6.5)) * 0.04;
+        ctx.translate(0, yOff);
+        ctx.scale(sc, sc);
+        break;
+      }
+      case "shake": {
+        ctx.translate(Math.sin(time * 28) * baseSize * 0.025, Math.cos(time * 22) * baseSize * 0.015);
+        ctx.rotate(Math.sin(time * 18) * 0.045);
+        break;
+      }
+      case "wobble": {
+        ctx.rotate(Math.sin(time * 4.8) * 0.08);
+        const sc = 1 + Math.sin(time * 4.8) * 0.03;
+        ctx.scale(sc, sc);
+        break;
+      }
+      case "zoom_loop": {
+        const sc = 1 + Math.sin(time * 4.2) * 0.09;
+        ctx.scale(sc, sc);
+        break;
+      }
+      case "glitch": {
+        if (Math.sin(time * 9.5) > 0.72) {
+          ctx.translate((Math.sin(time * 63) > 0 ? 1 : -1) * baseSize * 0.035, 0);
+          ctx.rotate((Math.sin(time * 41) > 0 ? 1 : -1) * 0.03);
+        }
+        break;
+      }
+      case "spin_pop": {
+        const sc = 1 + Math.sin(time * 5.2) * 0.07;
+        ctx.scale(sc, sc);
+        ctx.rotate(Math.sin(time * 3.6) * 0.14);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
   if (imageUrl) {
     const img = preloadImage(imageUrl);
     const radius = baseSize * 0.14;
@@ -1725,7 +1769,7 @@ function drawMemeOverlay(
     // Expressive glossy sticker badge with bold emoji, animation wobble, and label
     const pillW = baseSize * 1.15;
     const pillH = baseSize * 1.05;
-    if (preset.animated) {
+    if (preset.animated && !preset.gifEffect) {
       const pulse = 1 + Math.sin(time * 7.5) * 0.07;
       ctx.scale(pulse, pulse);
       ctx.rotate(Math.sin(time * 5.2) * 0.08);

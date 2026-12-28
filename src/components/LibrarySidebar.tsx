@@ -358,7 +358,20 @@ export function LibrarySidebar({
   );
   const [toolSubTab, setToolSubTab] = useState<ToolSubTab>("presets");
   const [memeFilter, setMemeFilter] = useState<
-    "all" | "fav" | "football" | "gaming" | "reaction" | "challenge" | "animated" | "image" | "fa" | "en" | "sticker"
+    | "all"
+    | "fav"
+    | "ir_meme"
+    | "en_meme"
+    | "gif"
+    | "football"
+    | "gaming"
+    | "reaction"
+    | "challenge"
+    | "animated"
+    | "image"
+    | "fa"
+    | "en"
+    | "sticker"
   >("all");
   const [memeSearch, setMemeSearch] = useState("");
   const [sfxFilter, setSfxFilter] = useState<"all" | "fav" | SfxCategory>("all");
@@ -2729,7 +2742,7 @@ export function LibrarySidebar({
                   <input
                     ref={customMemeInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.gif,.webp"
                     className="hidden"
                     onChange={handleMemeUpload}
                   />
@@ -2739,7 +2752,7 @@ export function LibrarySidebar({
                     className="w-full inline-flex items-center justify-center gap-2 py-2 text-xs font-medium bg-[#171B24] border border-dashed border-white/20 text-slate-200 rounded-lg cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5 text-amber-400" />
-                    آپلود استیکر سریع
+                    آپلود میم یا گیف دلخواه
                   </button>
 
                   {/* Goal FX Quick Pair (Overlay + SFX) */}
@@ -2786,6 +2799,9 @@ export function LibrarySidebar({
                     {(
                       [
                         { id: "all", label: "همه" },
+                        { id: "ir_meme", label: "ایرانی طنز" },
+                        { id: "en_meme", label: "خارجی وایرال" },
+                        { id: "gif", label: "گیف متحرک" },
                         { id: "fav", label: "★ محبوب" },
                         { id: "football", label: "فوتبال" },
                         { id: "gaming", label: "گیمینگ" },
@@ -2840,16 +2856,38 @@ export function LibrarySidebar({
                       id: MemePreset["group"];
                       title: string;
                     }> = [
+                      { id: "ir_meme", title: "میم‌های تصویری و گیف طنز ایرانی" },
+                      { id: "en_meme", title: "میم‌های تصویری و گیف وایرال خارجی" },
+                      { id: "gif", title: "گیف‌های متحرک واکنشی (ایرانی و خارجی)" },
+                      { id: "image", title: "میم‌های تصویری کلاسیک" },
                       { id: "football", title: "میم‌ها و استیکرهای فوتبالی" },
                       { id: "gaming", title: "میم‌های گیمینگ" },
                       { id: "reaction", title: "واکنشی، تعجب و خنده" },
                       { id: "challenge", title: "چالشی و برد/باخت" },
                       { id: "animated", title: "ایموجی متحرک، کارتونی و علامت‌ها" },
-                      { id: "image", title: "میم‌های تصویری" },
                       { id: "sticker", title: "استیکرهای آماده" },
                       { id: "fa", title: "میم‌های فارسی" },
                       { id: "en", title: "میم‌های انگلیسی وایرال" },
                     ];
+
+                    const getGifAnimClass = (effect?: MemePreset["gifEffect"]) => {
+                      switch (effect) {
+                        case "bounce":
+                          return "animate-gif-bounce";
+                        case "shake":
+                          return "animate-gif-shake";
+                        case "wobble":
+                          return "animate-gif-wobble";
+                        case "zoom_loop":
+                          return "animate-gif-zoom-loop";
+                        case "glitch":
+                          return "animate-gif-glitch";
+                        case "spin_pop":
+                          return "animate-gif-spin-pop";
+                        default:
+                          return "";
+                      }
+                    };
 
                     return groupOrder.map((grp) => {
                       const items = filtered.filter((m) => m.group === grp.id);
@@ -2862,7 +2900,8 @@ export function LibrarySidebar({
                           <div className="grid grid-cols-2 gap-1.5">
                             {items.map((meme) => {
                               const isFav = Boolean(favorites?.memes.includes(meme.id));
-                              if (grp.id === "image") {
+                              const gifCls = getGifAnimClass(meme.gifEffect);
+                              if (meme.imageUrl) {
                                 return (
                                   <div key={meme.id} className="relative">
                                     <button
@@ -2870,10 +2909,10 @@ export function LibrarySidebar({
                                       onClick={() =>
                                         onAddMeme(meme.id, meme.defaultCaption, meme.suggestedSfx)
                                       }
-                                      className="w-full p-1.5 rounded-lg bg-[#171B24] border border-white/[0.07] hover:border-amber-500/50 cursor-pointer text-right"
+                                      className="w-full p-1.5 rounded-lg bg-[#171B24] border border-white/[0.07] hover:border-amber-500/50 cursor-pointer text-right group"
                                     >
-                                      <div className="aspect-square rounded overflow-hidden bg-[#0D1016] flex items-center justify-center">
-                                        {meme.imageUrl && !failedImages[meme.id] ? (
+                                      <div className="aspect-square rounded overflow-hidden bg-[#0D1016] flex items-center justify-center relative">
+                                        {!failedImages[meme.id] ? (
                                           <img
                                             src={meme.imageUrl}
                                             alt={meme.name}
@@ -2881,10 +2920,15 @@ export function LibrarySidebar({
                                             onError={() =>
                                               setFailedImages((p) => ({ ...p, [meme.id]: true }))
                                             }
-                                            className="w-full h-full object-cover"
+                                            className={`w-full h-full object-cover ${gifCls}`}
                                           />
                                         ) : (
                                           <span className="text-xs text-amber-300">{meme.name}</span>
+                                        )}
+                                        {meme.gifEffect && (
+                                          <span className="absolute bottom-1 right-1 px-1 py-0.5 text-[8px] font-mono-num font-bold bg-black/70 text-amber-300 rounded">
+                                            GIF
+                                          </span>
                                         )}
                                       </div>
                                       <div className="mt-1 text-[11px] text-slate-200 truncate">
@@ -2920,11 +2964,11 @@ export function LibrarySidebar({
                                       borderColor: `${meme.cardAccent}55`,
                                     }}
                                     dir={meme.dir === "ltr" ? "ltr" : "rtl"}
-                                    className="w-full flex flex-col items-center justify-center gap-0.5 py-2.5 px-2 rounded-lg border cursor-pointer hover:brightness-110 transition-all text-center"
+                                    className={`w-full flex flex-col items-center justify-center gap-0.5 py-2.5 px-2 rounded-lg border cursor-pointer hover:brightness-110 transition-all text-center overflow-hidden ${gifCls}`}
                                   >
                                     <div className="flex items-center justify-center gap-1 max-w-full">
                                       {meme.emoji && (
-                                        <span className={`text-base leading-none ${meme.animated ? "animate-pulse" : ""}`}>
+                                        <span className={`text-base leading-none ${meme.animated && !meme.gifEffect ? "animate-pulse" : ""}`}>
                                           {meme.emoji}
                                         </span>
                                       )}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   Copy,
@@ -8,6 +8,7 @@ import {
   Layers,
   Lock,
   Maximize2,
+  Mic,
   Music2,
   Plus,
   RotateCcw,
@@ -115,16 +116,37 @@ export interface CapCutTimelineProps {
   onUpdateMemeEvent: (id: string, patch: Partial<MemeEvent>) => void;
   onUpdateTextOverlay: (id: string, patch: Partial<TextOverlay>) => void;
   onUpdateSfxEvent?: (id: string, patch: Partial<SfxEvent>) => void;
+  noiseReduction?: number;
+  onNoiseReductionChange?: (value: number) => void;
 }
 
-type DragState = {
-  type: "audio" | "broll" | "overlay" | "fx" | "transition" | "meme" | "text";
-  id: string;
-  mode: "move" | "trim-start" | "trim-end";
-  originClientX: number;
-  origStart: number;
-  origEnd: number;
+type DragState =
+  | {
+      type: "audio" | "broll" | "overlay" | "fx" | "transition" | "meme" | "text";
+      id: string;
+      mode: "move" | "trim-start" | "trim-end";
+      originClientX: number;
+      origStart: number;
+      origEnd: number;
+    }
+  | {
+      type: "segment";
+      id: string;
+      mode: "seg-trim-start" | "seg-trim-end";
+      originClientX: number;
+      origStart: number;
+      origEnd: number;
+    };
+
+type HeightDragState = {
+  key: string;
+  originClientY: number;
+  origHeight: number;
+  min: number;
+  max: number;
 };
+
+const TRACK_HEIGHTS_STORAGE_KEY = "tadvingar_track_heights_v1";
 
 const ANIM_OVERLAY_OPTIONS = ANIMATED_OVERLAY_PRESETS.map((p) => ({
   id: p.id,
@@ -183,12 +205,91 @@ export function CapCutTimeline({
   onUpdateMemeEvent,
   onUpdateTextOverlay,
   onUpdateSfxEvent,
+  noiseReduction = 0,
+  onNoiseReductionChange,
 }: CapCutTimelineProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const trackContainerRef = useRef<HTMLDivElement>(null);
+  const laneRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const isDraggingPlayhead = useRef(false);
   const dragRef = useRef<DragState | null>(null);
+  const heightDragRef = useRef<HeightDragState | null>(null);
   const [showAllTracks, setShowAllTracks] = useState(false);
+  const [showNoisePanel, setShowNoisePanel] = useState(false);
+  const [trackHeights, setTrackHeights] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(TRACK_HEIGHTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, number>;
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return {};
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRACK_HEIGHTS_STORAGE_KEY, JSON.stringify(trackHeights));
+    } catch {
+      // ignore
+    }
+  }, [trackHeights]);
+
+  const getTrackHeight = (key: string): number => {
+    if (key === "video") {
+      return Math.max(40, Math.min(118, trackHeights.video ?? 56));
+    }
+    return Math.max(26, Math.min(78, trackHeights[key] ?? trackHeights.__subDefault ?? 36));
+  };
+
+  const cycleSubTrackHeightPreset = () => {
+    const cur = trackHeights.__subDefault ?? 36;
+    const nextSub = cur < 34 ? 38 : cur < 48 ? 52 : 30;
+    const nextVideo = nextSub === 30 ? 46 : nextSub === 38 ? 56 : 74;
+    setTrackHeights({ video: nextVideo, __subDefault: nextSub });
+  };
+
+  const beginHeightDrag = (
+    e: React.PointerEvent,
+    key: string,
+    min: number,
+    max: number
+  ) => {
+    e.stopPropagation();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    heightDragRef.current = {
+      key,
+      originClientY: e.clientY,
+      origHeight: getTrackHeight(key),
+      min,
+      max,
+    };
+  };
+
+  const handleHeightDragMove = (e: React.PointerEvent) => {
+    const hd = heightDragRef.current;
+    if (!hd) return;
+    const next = Math.round(
+      Math.max(hd.min, Math.min(hd.max, hd.origHeight + (e.clientY - hd.originClientY)))
+    );
+    setTrackHeights((prev) => ({ ...prev, [hd.key]: next }));
+  };
+
+  const endHeightDrag = (e: React.PointerEvent) => {
+    if (!heightDragRef.current) return;
+    heightDragRef.current = null;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
 
   const orderedTracks = useMemo(() => ensureTracks(tracks), [tracks]);
   const safeDuration = Math.max(1, duration);
@@ -197,6 +298,82 @@ export function CapCutTimeline({
 
   const keptSec = useMemo(() => getKeptDuration(segments), [segments]);
   const removedSec = useMemo(() => getRemovedDuration(segments), [segments]);
+
+  // Auto-scroll newly added clips/items into full vertical & horizontal view so nothing looks half-clipped
+  const totalSubItemsRef = useRef(
+    audioClips.length +
+      brollClips.length +
+      animatedOverlays.length +
+      fxClips.length +
+      transitionClips.length +
+      sfxEvents.length +
+      memeEvents.length +
+      textOverlays.length
+  );
+
+  useEffect(() => {
+    const nextCount =
+      audioClips.length +
+      brollClips.length +
+      animatedOverlays.length +
+      fxClips.length +
+      transitionClips.length +
+      sfxEvents.length +
+      memeEvents.length +
+      textOverlays.length;
+    const added = nextCount > totalSubItemsRef.current;
+    totalSubItemsRef.current = nextCount;
+    if (!added || !selection) return;
+
+    const kindMap: Record<string, string> = {
+      audio: "audio",
+      broll: "broll",
+      overlay: "overlay",
+      fx: "fx",
+      transition: "transition",
+      sfx: "sfx",
+      meme: "image",
+      text: "text",
+      segment: "video",
+    };
+    const laneKey = kindMap[selection.type];
+    requestAnimationFrame(() => {
+      if (laneKey && laneRefs.current[laneKey]) {
+        laneRefs.current[laneKey]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      const scrollEl = scrollAreaRef.current;
+      if (!scrollEl) return;
+      let focusTime: number | null = null;
+      if (selection.type === "audio") focusTime = audioClips.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "broll") focusTime = brollClips.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "overlay") focusTime = animatedOverlays.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "fx") focusTime = fxClips.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "transition") focusTime = transitionClips.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "meme") focusTime = memeEvents.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "text") focusTime = textOverlays.find((c) => c.id === selection.id)?.start ?? null;
+      else if (selection.type === "sfx") focusTime = sfxEvents.find((c) => c.id === selection.id)?.time ?? null;
+
+      if (focusTime !== null) {
+        const targetX = (focusTime / safeDuration) * totalWidth;
+        const viewW = scrollEl.clientWidth;
+        if (targetX < scrollEl.scrollLeft + 24 || targetX > scrollEl.scrollLeft + viewW - 88) {
+          scrollEl.scrollTo({ left: Math.max(0, targetX - viewW * 0.35), behavior: "smooth" });
+        }
+      }
+    });
+  }, [
+    audioClips,
+    brollClips,
+    animatedOverlays,
+    fxClips,
+    transitionClips,
+    sfxEvents,
+    memeEvents,
+    textOverlays,
+    selection,
+    safeDuration,
+    totalWidth,
+  ]);
 
   const { majorTicks, minorTicks } = useMemo(() => {
     const majorStep =
@@ -349,9 +526,9 @@ export function CapCutTimeline({
   const beginClipDrag = (
     e: React.PointerEvent,
     trackId: string,
-    type: DragState["type"],
+    type: Exclude<DragState["type"], "segment">,
     id: string,
-    mode: DragState["mode"],
+    mode: "move" | "trim-start" | "trim-end",
     start: number,
     end: number
   ) => {
@@ -373,12 +550,52 @@ export function CapCutTimeline({
     onSelect({ type, id });
   };
 
+  const beginSegmentTrim = (
+    e: React.PointerEvent,
+    id: string,
+    mode: "seg-trim-start" | "seg-trim-end",
+    start: number,
+    end: number
+  ) => {
+    if (!onUpdateSegment || (videoTrack && videoTrack.locked)) return;
+    e.stopPropagation();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    dragRef.current = {
+      type: "segment",
+      id,
+      mode,
+      originClientX: e.clientX,
+      origStart: start,
+      origEnd: end,
+    };
+    onSelect({ type: "segment", id });
+  };
+
   const handleClipDragMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
     const container = trackContainerRef.current;
     if (!drag || !container) return;
     const dx = e.clientX - drag.originClientX;
-    const dt = (dx / container.getBoundingClientRect().width) * safeDuration;
+    const dt = (dx / totalWidth) * safeDuration;
+    if (drag.type === "segment") {
+      if (!onUpdateSegment) return;
+      if (drag.mode === "seg-trim-start") {
+        const nextStart = Number(
+          Math.max(0, Math.min(drag.origEnd - 0.4, drag.origStart + dt)).toFixed(2)
+        );
+        onUpdateSegment(drag.id, { start: nextStart });
+      } else {
+        const nextEnd = Number(
+          Math.max(drag.origStart + 0.4, Math.min(safeDuration, drag.origEnd + dt)).toFixed(2)
+        );
+        onUpdateSegment(drag.id, { end: nextEnd });
+      }
+      return;
+    }
     if (drag.mode === "move") {
       const moved = moveRange(drag.origStart, drag.origEnd, dt, safeDuration);
       onMoveClip(drag.type, drag.id, moved.start, moved.end);
@@ -440,15 +657,15 @@ export function CapCutTimeline({
   const renderRangeClip = (opts: {
     key: string;
     track: TimelineTrackConfig;
-    type: DragState["type"];
+    type: Exclude<DragState["type"], "segment">;
     id: string;
     start: number;
     end: number;
     label: string;
     bgClass: string;
   }) => {
-    const left = (opts.start / safeDuration) * 100;
-    const width = Math.max(1.8, ((opts.end - opts.start) / safeDuration) * 100);
+    const rawLeftPct = Math.max(0, Math.min(98, (opts.start / safeDuration) * 100));
+    const widthPct = Math.max(2.2, Math.min(100 - rawLeftPct, ((opts.end - opts.start) / safeDuration) * 100));
     const isSelected = selection?.type === opts.type && selection.id === opts.id;
     const locked = opts.track.locked;
 
@@ -468,34 +685,44 @@ export function CapCutTimeline({
         }
         onPointerMove={handleClipDragMove}
         onPointerUp={endClipDrag}
-        style={{ left: `${left}%`, width: `${width}%` }}
-        className={`absolute top-1 bottom-1 rounded-md px-2 text-[10px] font-medium flex items-center overflow-hidden select-none touch-none transition-shadow ${
+        style={{
+          left: `${rawLeftPct}%`,
+          width: `${widthPct}%`,
+          minWidth: "46px",
+        }}
+        className={`absolute top-[3px] bottom-[3px] rounded-md px-2 text-[10px] font-medium flex items-center overflow-hidden select-none touch-none transition-shadow ${
           locked ? "cursor-not-allowed opacity-60" : "cursor-grab active:cursor-grabbing"
         } ${opts.bgClass} ${
           isSelected
-            ? "ring-2 ring-white text-white z-10 shadow-md"
-            : "hover:ring-1 hover:ring-white/40"
+            ? "ring-2 ring-white text-white z-20 shadow-md"
+            : "hover:ring-1 hover:ring-white/40 z-10"
         }`}
       >
-        {!locked && isSelected && (
+        {!locked && (
           <span
             onPointerDown={(e) =>
               beginClipDrag(e, opts.track.id, opts.type, opts.id, "trim-start", opts.start, opts.end)
             }
             onPointerMove={handleClipDragMove}
             onPointerUp={endClipDrag}
-            className="absolute left-0 top-0 bottom-0 w-2 bg-white rounded-l cursor-ew-resize touch-none"
+            title="تغییر شروع"
+            className={`absolute left-0 top-0 bottom-0 w-2 rounded-l cursor-ew-resize touch-none ${
+              isSelected ? "bg-white" : "bg-white/0 hover:bg-white/50"
+            }`}
           />
         )}
-        <span className="truncate leading-none">{opts.label}</span>
-        {!locked && isSelected && (
+        <span className="truncate leading-none px-0.5">{opts.label}</span>
+        {!locked && (
           <span
             onPointerDown={(e) =>
               beginClipDrag(e, opts.track.id, opts.type, opts.id, "trim-end", opts.start, opts.end)
             }
             onPointerMove={handleClipDragMove}
             onPointerUp={endClipDrag}
-            className="absolute right-0 top-0 bottom-0 w-2 bg-white rounded-r cursor-ew-resize touch-none"
+            title="تغییر پایان"
+            className={`absolute right-0 top-0 bottom-0 w-2 rounded-r cursor-ew-resize touch-none ${
+              isSelected ? "bg-white" : "bg-white/0 hover:bg-white/50"
+            }`}
           />
         )}
       </div>
@@ -507,13 +734,13 @@ export function CapCutTimeline({
       aria-label="تایم‌لاین"
       className="h-full min-h-0 flex flex-col bg-[#090B0E] select-none"
     >
-      {/* Top Timeline Utility Strip (slim, CapCut style) */}
-      <div className="h-10 shrink-0 px-3 flex items-center justify-between gap-2 bg-[#0E1015] border-b border-white/[0.06] overflow-x-auto">
+      {/* Top Timeline Utility Strip (ultra-slim for max manual editing space) */}
+      <div className="h-9 shrink-0 px-1.5 flex items-center justify-between gap-1.5 bg-[#0E1015] border-b border-white/[0.06] overflow-x-auto">
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={onSplitAtPlayhead}
-            className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-medium text-white bg-white/[0.07] hover:bg-white/[0.13] rounded-md cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 h-6.5 px-2 text-[11px] font-medium text-white bg-white/[0.07] hover:bg-white/[0.13] rounded-md cursor-pointer whitespace-nowrap"
             title="برش در محل نشانگر"
           >
             <Scissors className="w-3.5 h-3.5" />
@@ -524,17 +751,17 @@ export function CapCutTimeline({
             type="button"
             disabled={!selection}
             onClick={onToggleDeleteSelected}
-            className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-medium text-slate-200 bg-white/[0.05] hover:bg-white/[0.12] disabled:opacity-35 rounded-md cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] font-medium text-slate-200 bg-white/[0.05] hover:bg-white/[0.12] disabled:opacity-35 rounded-md cursor-pointer whitespace-nowrap"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            {selectedSegment ? (selectedSegment.keep ? "حذف موقت" : "بازگردانی") : "حذف"}
+            <Trash2 className="w-3 h-3" />
+            {selectedSegment ? (selectedSegment.keep ? "حذف" : "بازگردانی") : "حذف"}
           </button>
 
           {selectedSegment && onDeleteSelectedPermanent && (
             <button
               type="button"
               onClick={onDeleteSelectedPermanent}
-              className="inline-flex items-center gap-1 h-7 px-2 text-[11px] font-semibold text-red-300 bg-red-500/15 hover:bg-red-500/25 rounded-md cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-6.5 px-1.5 text-[10px] font-semibold text-red-300 bg-red-500/15 hover:bg-red-500/25 rounded-md cursor-pointer whitespace-nowrap"
               title="پاک کردن کامل بخش"
             >
               پاک دائم
@@ -545,54 +772,76 @@ export function CapCutTimeline({
             <button
               type="button"
               onClick={onDuplicateSelected}
-              className="inline-flex items-center gap-1 h-7 px-2 text-[11px] text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] rounded-md cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] rounded-md cursor-pointer whitespace-nowrap"
               title="کپی"
             >
               <Copy className="w-3 h-3" />
-              کپی
+              <span className="hidden sm:inline">کپی</span>
             </button>
           )}
 
-          <div className="hidden sm:block w-px h-4 bg-white/10 mx-1" />
+          {onNoiseReductionChange && (
+            <button
+              type="button"
+              data-testid="timeline-noise-toggle"
+              onClick={() => setShowNoisePanel((v) => !v)}
+              className={`inline-flex items-center gap-1 h-6.5 px-2 text-[10px] font-semibold rounded-md cursor-pointer whitespace-nowrap transition-colors ${
+                showNoisePanel || noiseReduction > 0.01
+                  ? "bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40"
+                  : "bg-white/[0.05] text-slate-300 hover:text-white hover:bg-white/[0.1]"
+              }`}
+              title="تنظیم دستی کاهش نویز صدا (زنده و خروجی)"
+            >
+              <Mic className="w-3 h-3 text-sky-300" />
+              <span>نویز</span>
+              {noiseReduction > 0.01 && (
+                <span className="font-mono-num text-[10px] text-sky-200">
+                  {Math.round(noiseReduction * 100)}%
+                </span>
+              )}
+            </button>
+          )}
+
+          <div className="hidden sm:block w-px h-4 bg-white/10 mx-0.5" />
 
           <button
             type="button"
             onClick={onAddAudioTrackFile}
-            className="hidden sm:inline-flex items-center gap-1 h-7 px-2 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
           >
-            <Music2 className="w-3.5 h-3.5 text-emerald-400" />
+            <Music2 className="w-3 h-3 text-emerald-400" />
             صدا
           </button>
           <button
             type="button"
             onClick={onAddQuickText}
-            className="hidden sm:inline-flex items-center gap-1 h-7 px-2 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
           >
-            <Type className="w-3.5 h-3.5 text-sky-400" />
+            <Type className="w-3 h-3 text-sky-400" />
             متن
           </button>
           <button
             type="button"
             onClick={onAddQuickMeme}
-            className="hidden sm:inline-flex items-center gap-1 h-7 px-2 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
           >
-            <Smile className="w-3.5 h-3.5 text-pink-400" />
+            <Smile className="w-3 h-3 text-pink-400" />
             میم
           </button>
           <button
             type="button"
             onClick={() => onAddFxClip("shake")}
-            className="hidden md:inline-flex items-center gap-1 h-7 px-2 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
+            className="hidden md:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <Sparkles className="w-3 h-3 text-amber-400" />
             افکت
           </button>
           <button
             type="button"
             onClick={onAddBrollClip}
-            className="hidden md:inline-flex items-center gap-1 h-7 px-2 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
+            className="hidden md:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
           >
-            <Film className="w-3.5 h-3.5 text-blue-400" />
+            <Film className="w-3 h-3 text-blue-400" />
             B-roll
           </button>
 
@@ -600,7 +849,7 @@ export function CapCutTimeline({
             <button
               type="button"
               onClick={onRestoreAllSegments}
-              className="inline-flex items-center gap-1 h-7 px-2 text-[11px] text-emerald-300 hover:bg-emerald-500/15 rounded-md cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-6.5 px-1.5 text-[10px] text-emerald-300 hover:bg-emerald-500/15 rounded-md cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" />
               بازگردانی
@@ -608,11 +857,20 @@ export function CapCutTimeline({
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={cycleSubTrackHeightPreset}
+            className="inline-flex items-center gap-1 h-6.5 px-1.5 text-[10px] font-medium rounded-md bg-white/[0.05] text-slate-300 hover:text-white hover:bg-white/[0.1] cursor-pointer whitespace-nowrap"
+            title="تغییر ارتفاع لایه‌های تایم‌لاین"
+          >
+            <span>ارتفاع</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowAllTracks((v) => !v)}
-            className={`inline-flex items-center gap-1 h-7 px-2 text-[10px] font-medium rounded-md cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 h-6.5 px-1.5 text-[10px] font-medium rounded-md cursor-pointer whitespace-nowrap ${
               showAllTracks
                 ? "bg-blue-600/25 text-blue-300"
                 : "bg-white/[0.05] text-slate-400 hover:text-white"
@@ -620,13 +878,15 @@ export function CapCutTimeline({
             title="نمایش یا جمع‌کردن لایه‌های خالی"
           >
             <Layers className="w-3 h-3" />
-            {showAllTracks ? "لایه‌های فعال" : `همه لایه‌ها (${orderedTracks.length})`}
+            <span className="hidden sm:inline">
+              {showAllTracks ? "لایه‌های فعال" : `همه (${orderedTracks.length})`}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onToggleSkipDeleted}
-            className={`hidden sm:inline-flex items-center gap-1 h-7 px-2 text-[10px] font-medium rounded-md cursor-pointer whitespace-nowrap ${
+            className={`hidden sm:inline-flex items-center gap-1 h-6.5 px-1.5 text-[10px] font-medium rounded-md cursor-pointer whitespace-nowrap ${
               skipDeleted ? "text-sky-300 bg-sky-500/15" : "text-slate-400 bg-white/[0.05]"
             }`}
           >
@@ -634,9 +894,29 @@ export function CapCutTimeline({
             {skipDeleted ? "پرش" : "همه"}
           </button>
 
-          <span className="hidden lg:inline font-mono-num text-[10px] text-slate-500 whitespace-nowrap">
+          <span className="hidden xl:inline font-mono-num text-[10px] text-slate-500 whitespace-nowrap">
             {formatTimecode(keptSec)}
           </span>
+
+          {/* Mobile compact zoom controls */}
+          <div className="flex sm:hidden items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onZoomChange(Math.max(0.25, Number((zoom - 0.35).toFixed(2))))}
+              className="p-1 text-slate-300 bg-white/[0.06] rounded cursor-pointer"
+              aria-label="کوچک‌نمایی تایم‌لاین"
+            >
+              <ZoomOut className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onZoomChange(Math.min(4.5, Number((zoom + 0.35).toFixed(2))))}
+              className="p-1 text-slate-300 bg-white/[0.06] rounded cursor-pointer"
+              aria-label="بزرگ‌نمایی تایم‌لاین"
+            >
+              <ZoomIn className="w-3 h-3" />
+            </button>
+          </div>
 
           <div className="hidden sm:flex items-center gap-1">
             {onZoomFit && (
@@ -667,6 +947,57 @@ export function CapCutTimeline({
           </div>
         </div>
       </div>
+
+      {/* Inline Manual Noise Cancelling Panel (live DSP + MP4 export) */}
+      {showNoisePanel && onNoiseReductionChange && (
+        <div
+          data-testid="timeline-noise-panel"
+          className="shrink-0 px-2.5 py-1.5 bg-[#0F1622] border-b border-sky-500/25 flex flex-wrap items-center gap-2 text-[11px]"
+        >
+          <div className="flex items-center gap-1.5 text-sky-200 font-semibold whitespace-nowrap">
+            <Mic className="w-3.5 h-3.5 text-sky-400" />
+            <span>حذف نویز دستی:</span>
+            <span className="font-mono-num text-white w-9 text-left">
+              {Math.round(noiseReduction * 100)}%
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={noiseReduction}
+            onChange={(e) => onNoiseReductionChange(Number(e.target.value))}
+            className="flex-1 min-w-[120px] max-w-[260px] studio-slider"
+            aria-label="میزان حذف نویز دستی"
+            data-testid="manual-noise-slider"
+          />
+          <div className="flex items-center gap-1">
+            {[
+              { label: "خاموش", val: 0 },
+              { label: "ملایم", val: 0.35 },
+              { label: "متوسط", val: 0.65 },
+              { label: "قوی", val: 1 },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => onNoiseReductionChange(preset.val)}
+                className={`px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors ${
+                  Math.abs(noiseReduction - preset.val) < 0.04
+                    ? "bg-sky-500 text-[#090B0E] font-bold"
+                    : "bg-white/[0.07] text-slate-300 hover:bg-white/[0.14]"
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <span className="hidden md:inline text-[10px] text-slate-400 mr-auto">
+            فیلتر زنده DSP (اعمال روی پخش و خروجی MP4)
+          </span>
+        </div>
+      )}
 
       {/* Inline Contextual Editor Strip (only shows when something is selected) */}
       {(selectedSegment ||
@@ -990,47 +1321,57 @@ export function CapCutTimeline({
         </div>
       )}
 
-      {/* Main CapCut Filmstrip Body */}
+      {/* Main CapCut Filmstrip Body (slimmer side column + resizable lane heights + bottom breathing room) */}
       <div className="flex-1 min-h-0 flex overflow-y-auto overflow-x-hidden">
-        {/* Track Controls Column (RTL right side, super sleek & compact) */}
-        <div className="w-[114px] sm:w-[144px] shrink-0 flex flex-col bg-[#0C0E13] border-l border-white/[0.06] z-10">
+        {/* Track Controls Column (RTL right side, compact so editing area gets max width) */}
+        <div className="w-[82px] sm:w-[110px] shrink-0 flex flex-col bg-[#0C0E13] border-l border-white/[0.06] z-10 pb-5">
           {/* Ruler corner spacer */}
-          <div className="h-7 shrink-0 border-b border-white/[0.06]" />
+          <div className="h-6 shrink-0 border-b border-white/[0.06]" />
 
-          {/* Main Video Controls Tile (matching CapCut's Mute & Replace/Clear tiles!) */}
-          <div className="h-[58px] shrink-0 px-1.5 flex items-center justify-center gap-1 border-b border-white/[0.05]">
+          {/* Main Video Controls Tile */}
+          <div
+            style={{ height: `${getTrackHeight("video")}px` }}
+            className="shrink-0 px-1 flex items-center justify-center gap-0.5 border-b border-white/[0.08] relative group"
+          >
             <button
               type="button"
               onClick={onToggleMute}
               title={muted ? "وصل صدا" : "قطع صدا"}
-              className={`flex-1 h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[9px] font-medium cursor-pointer transition-colors ${
+              className={`flex-1 h-[calc(100%-10px)] max-h-11 rounded-md flex flex-col items-center justify-center gap-0.5 text-[9px] font-medium cursor-pointer transition-colors ${
                 muted
                   ? "bg-red-500/20 text-red-300"
                   : "bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]"
               }`}
             >
-              {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              <span>{muted ? "بی‌صدا" : "صدا"}</span>
+              {muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+              <span className="truncate max-w-full px-0.5">{muted ? "بی‌صدا" : "صدا"}</span>
             </button>
             <button
               type="button"
               onClick={!isDemoMode && onClearMainVideo ? onClearMainVideo : onUploadMainVideo}
               title={!isDemoMode ? "پاک کردن ویدیو" : "آپلود ویدیو"}
-              className={`flex-1 h-11 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[9px] font-medium cursor-pointer transition-colors ${
+              className={`flex-1 h-[calc(100%-10px)] max-h-11 rounded-md flex flex-col items-center justify-center gap-0.5 text-[9px] font-medium cursor-pointer transition-colors ${
                 !isDemoMode
                   ? "bg-red-500/15 text-red-300 hover:bg-red-500/25"
                   : "bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]"
               }`}
             >
-              {!isDemoMode ? <Trash2 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{!isDemoMode ? "پاک ویدیو" : "آپلود"}</span>
+              {!isDemoMode ? <Trash2 className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+              <span className="truncate max-w-full px-0.5">{!isDemoMode ? "پاک" : "آپلود"}</span>
             </button>
+            <div
+              onPointerDown={(e) => beginHeightDrag(e, "video", 40, 118)}
+              onPointerMove={handleHeightDragMove}
+              onPointerUp={endHeightDrag}
+              title="تغییر ارتفاع لایه ویدیو"
+              className="absolute bottom-[-2px] left-0 right-0 h-[5px] cursor-ns-resize z-30 hover:bg-blue-400/50 transition-colors"
+            />
           </div>
 
-          {/* Quick "+ افزودن صدا" header label matching CapCut */}
-          <div className="h-[34px] shrink-0 px-2 flex items-center justify-between border-b border-white/[0.04] text-[10px] text-slate-400">
+          {/* Quick "+ افزودن صدا" header label */}
+          <div className="h-[28px] shrink-0 px-1.5 flex items-center justify-between border-b border-white/[0.04] text-[10px] text-slate-400">
             <span className="truncate flex items-center gap-1">
-              <Music2 className="w-3 h-3 text-emerald-400 shrink-0" />
+              <Music2 className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
               صدا
             </span>
             <button
@@ -1047,31 +1388,29 @@ export function CapCutTimeline({
           {visibleSubTracks.map((track) => (
             <div
               key={track.id}
-              className="h-[34px] shrink-0 px-2 flex items-center justify-between gap-1 border-b border-white/[0.04] text-[10px] text-slate-300"
+              style={{ height: `${getTrackHeight(track.kind)}px` }}
+              className="shrink-0 px-1 flex items-center justify-between gap-0.5 border-b border-white/[0.05] text-[10px] text-slate-300 relative"
             >
-              <span className="truncate">
-                <span className="sm:hidden">
-                  {track.kind === "image"
-                    ? "میم"
-                    : track.kind === "text"
-                    ? "متن"
-                    : track.kind === "sfx"
-                    ? "افکت صدا"
-                    : track.kind === "broll"
-                    ? "B-roll"
-                    : track.kind === "fx"
-                    ? "افکت"
-                    : track.kind === "transition"
-                    ? "ترنزیشن"
-                    : track.kind === "overlay"
-                    ? "موشن"
-                    : track.kind === "facecam"
-                    ? "فیس‌کم"
-                    : track.label}
-                </span>
-                <span className="hidden sm:inline">{track.label}</span>
+              <span className="truncate text-[9.5px] sm:text-[10px]">
+                {track.kind === "image"
+                  ? "میم"
+                  : track.kind === "text"
+                  ? "متن"
+                  : track.kind === "sfx"
+                  ? "افکت صدا"
+                  : track.kind === "broll"
+                  ? "B-roll"
+                  : track.kind === "fx"
+                  ? "افکت"
+                  : track.kind === "transition"
+                  ? "ترنزیشن"
+                  : track.kind === "overlay"
+                  ? "موشن"
+                  : track.kind === "facecam"
+                  ? "فیس‌کم"
+                  : track.label}
               </span>
-              <div className="flex items-center gap-0.5 shrink-0">
+              <div className="flex items-center shrink-0">
                 {track.kind !== "facecam" && (
                   <button
                     type="button"
@@ -1079,7 +1418,7 @@ export function CapCutTimeline({
                     className="p-0.5 text-emerald-400 hover:text-emerald-200 cursor-pointer"
                     title={`افزودن به ${track.label}`}
                   >
-                    <Plus className="w-3 h-3" />
+                    <Plus className="w-2.5 h-2.5" />
                   </button>
                 )}
                 {track.kind === "facecam" && onOpenFacecam && (
@@ -1089,13 +1428,13 @@ export function CapCutTimeline({
                     className="p-0.5 text-amber-400 hover:text-amber-200 cursor-pointer"
                     title="تنظیمات فیس‌کم"
                   >
-                    <Camera className="w-3 h-3" />
+                    <Camera className="w-2.5 h-2.5" />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => onUpdateTrack(track.id, { locked: !track.locked })}
-                  className={`p-0.5 cursor-pointer ${
+                  className={`hidden sm:inline-flex p-0.5 cursor-pointer ${
                     track.locked ? "text-amber-400" : "text-slate-600 hover:text-slate-300"
                   }`}
                 >
@@ -1113,6 +1452,14 @@ export function CapCutTimeline({
                   </button>
                 )}
               </div>
+              {/* Vertical height drag-resizer for each sub-track */}
+              <div
+                onPointerDown={(e) => beginHeightDrag(e, track.kind, 26, 78)}
+                onPointerMove={handleHeightDragMove}
+                onPointerUp={endHeightDrag}
+                title={`تغییر ارتفاع لایه ${track.label}`}
+                className="absolute bottom-[-2px] left-0 right-0 h-[5px] cursor-ns-resize z-30 hover:bg-blue-400/50 transition-colors"
+              />
             </div>
           ))}
         </div>
@@ -1126,8 +1473,8 @@ export function CapCutTimeline({
         >
           <div
             ref={trackContainerRef}
-            style={{ width: `${totalWidth + 56}px` }}
-            className="relative"
+            style={{ width: `${totalWidth + 96}px` }}
+            className="relative pb-5"
           >
             {/* Minimal CapCut Time Ruler */}
             <div
@@ -1136,7 +1483,7 @@ export function CapCutTimeline({
               onPointerMove={handleRulerPointerMove}
               onPointerUp={handleRulerPointerUp}
               style={{ width: `${totalWidth}px` }}
-              className="h-7 relative cursor-ew-resize border-b border-white/[0.06] touch-none"
+              className="h-6 relative cursor-ew-resize border-b border-white/[0.06] touch-none"
             >
               {minorTicks.map((t) => (
                 <div
@@ -1152,7 +1499,7 @@ export function CapCutTimeline({
                   <span
                     key={`maj-${t}`}
                     style={{ left: `${left}%` }}
-                    className={`absolute top-1.5 text-[10px] font-mono-num text-slate-400 pointer-events-none transition-opacity ${
+                    className={`absolute top-1 text-[10px] font-mono-num text-slate-400 pointer-events-none transition-opacity ${
                       underPlayhead ? "opacity-0" : "opacity-100"
                     } ${left > 95 ? "-translate-x-full" : t === 0 ? "pl-1" : "-translate-x-1/2"}`}
                   >
@@ -1162,15 +1509,22 @@ export function CapCutTimeline({
               })}
             </div>
 
-            {/* CapCut Filmstrip Main Video Track */}
+            {/* CapCut Filmstrip Main Video Track (now vertically resizable & segments trim-draggable!) */}
             <div
-              className="h-[58px] relative flex items-center border-b border-white/[0.05]"
+              ref={(el) => {
+                laneRefs.current.video = el;
+              }}
+              style={{ height: `${getTrackHeight("video")}px` }}
+              className="relative flex items-center border-b border-white/[0.06]"
               data-testid="track-lane-video"
             >
-              <div style={{ width: `${totalWidth}px` }} className="relative h-[46px]">
+              <div
+                style={{ width: `${totalWidth}px`, height: `${Math.max(30, getTrackHeight("video") - 8)}px` }}
+                className="relative"
+              >
                 {segments.map((seg, idx) => {
-                  const left = (seg.start / safeDuration) * 100;
-                  const width = Math.max(2, ((seg.end - seg.start) / safeDuration) * 100);
+                  const left = Math.max(0, Math.min(98, (seg.start / safeDuration) * 100));
+                  const width = Math.max(2.2, Math.min(100 - left, ((seg.end - seg.start) / safeDuration) * 100));
                   const isSelected =
                     selection?.type === "segment" && selection.id === seg.id;
                   const segDur = (seg.end - seg.start).toFixed(1);
@@ -1178,18 +1532,19 @@ export function CapCutTimeline({
 
                   return (
                     <div key={seg.id}>
-                      <button
-                        type="button"
+                      <div
+                        role="button"
+                        tabIndex={0}
                         dir="rtl"
                         onClick={() => onSelect({ type: "segment", id: seg.id })}
-                        style={{ left: `${left}%`, width: `${width}%` }}
+                        style={{ left: `${left}%`, width: `${width}%`, minWidth: "42px" }}
                         className={`absolute top-0 bottom-0 rounded-lg overflow-hidden text-right px-2 py-1 flex flex-col justify-between cursor-pointer transition-shadow ${
                           seg.keep
                             ? "bg-gradient-to-l from-[#1E3A5F] via-[#1B2F4A] to-[#17263B]"
                             : "deleted-segment-pattern opacity-60"
                         } ${
                           isSelected
-                            ? "ring-[2.5px] ring-white z-10 shadow-lg"
+                            ? "ring-[2px] ring-white z-10 shadow-lg"
                             : "ring-1 ring-white/15 hover:ring-white/40"
                         }`}
                       >
@@ -1202,13 +1557,33 @@ export function CapCutTimeline({
                               "repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0px, rgba(255,255,255,0.22) 1px, transparent 1px, transparent 42px)",
                           }}
                         />
-                        {isSelected && (
+                        {onUpdateSegment && (
                           <>
-                            <span className="absolute left-0 top-0 bottom-0 w-2 bg-white flex items-center justify-center">
-                              <span className="w-[2px] h-4 bg-slate-500 rounded-full" />
+                            <span
+                              onPointerDown={(e) =>
+                                beginSegmentTrim(e, seg.id, "seg-trim-start", seg.start, seg.end)
+                              }
+                              onPointerMove={handleClipDragMove}
+                              onPointerUp={endClipDrag}
+                              title="کشیدن برای تغییر شروع کلیپ"
+                              className={`absolute left-0 top-0 bottom-0 w-2.5 flex items-center justify-center cursor-ew-resize touch-none z-20 ${
+                                isSelected ? "bg-white" : "bg-white/0 hover:bg-white/45"
+                              }`}
+                            >
+                              {isSelected && <span className="w-[2px] h-4 bg-slate-500 rounded-full" />}
                             </span>
-                            <span className="absolute right-0 top-0 bottom-0 w-2 bg-white flex items-center justify-center">
-                              <span className="w-[2px] h-4 bg-slate-500 rounded-full" />
+                            <span
+                              onPointerDown={(e) =>
+                                beginSegmentTrim(e, seg.id, "seg-trim-end", seg.start, seg.end)
+                              }
+                              onPointerMove={handleClipDragMove}
+                              onPointerUp={endClipDrag}
+                              title="کشیدن برای تغییر پایان کلیپ"
+                              className={`absolute right-0 top-0 bottom-0 w-2.5 flex items-center justify-center cursor-ew-resize touch-none z-20 ${
+                                isSelected ? "bg-white" : "bg-white/0 hover:bg-white/45"
+                              }`}
+                            >
+                              {isSelected && <span className="w-[2px] h-4 bg-slate-500 rounded-full" />}
                             </span>
                           </>
                         )}
@@ -1224,7 +1599,7 @@ export function CapCutTimeline({
                           {!seg.keep && <span className="text-red-300 font-semibold">حذف‌شده</span>}
                           {speedLabel && <span className="font-mono-num text-amber-300">{speedLabel}</span>}
                         </div>
-                      </button>
+                      </div>
 
                       {/* CapCut Diamond Transition Marker between consecutive segments */}
                       {idx < segments.length - 1 && (
@@ -1261,14 +1636,14 @@ export function CapCutTimeline({
             {/* CapCut "+ Add Audio" Bar */}
             <div
               style={{ width: `${totalWidth}px` }}
-              className="h-[34px] relative border-b border-white/[0.04] flex items-center px-2"
+              className="h-[28px] relative border-b border-white/[0.04] flex items-center px-1.5"
             >
               <button
                 type="button"
                 onClick={onAddAudioTrackFile}
-                className="h-6 px-3 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-[11px] text-slate-300 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-5.5 px-2.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-[10px] text-slate-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
               >
-                <Music2 className="w-3 h-3 text-emerald-400" />
+                <Music2 className="w-2.5 h-2.5 text-emerald-400" />
                 افزودن صدا / موسیقی
               </button>
             </div>
@@ -1277,14 +1652,17 @@ export function CapCutTimeline({
             {visibleSubTracks.map((track) => (
               <div
                 key={track.id}
+                ref={(el) => {
+                  laneRefs.current[track.kind] = el;
+                }}
                 data-testid={`track-lane-${track.kind}`}
-                style={{ width: `${totalWidth}px` }}
+                style={{ width: `${totalWidth}px`, height: `${getTrackHeight(track.kind)}px` }}
                 onDoubleClick={(e) => {
                   if (e.target !== e.currentTarget || track.locked) return;
                   seekFromClientX(e.clientX);
                   handleTrackAdd(track);
                 }}
-                className="h-[34px] relative border-b border-white/[0.04]"
+                className="relative border-b border-white/[0.05]"
               >
                 {track.kind === "audio" &&
                   audioClips.map((clip) =>
@@ -1379,7 +1757,7 @@ export function CapCutTimeline({
                   )}
                 {track.kind === "sfx" &&
                   sfxEvents.map((ev) => {
-                    const left = (ev.time / safeDuration) * 100;
+                    const left = Math.max(0, Math.min(100, (ev.time / safeDuration) * 100));
                     const isSelected = selection?.type === "sfx" && selection.id === ev.id;
                     return (
                       <button
@@ -1388,10 +1766,12 @@ export function CapCutTimeline({
                         dir="rtl"
                         onClick={() => onSelect({ type: "sfx", id: ev.id })}
                         style={{ left: `${left}%` }}
-                        className={`absolute top-1 bottom-1 -translate-x-1 rounded px-2 text-[10px] font-medium whitespace-nowrap cursor-pointer ${
+                        className={`absolute top-[3px] bottom-[3px] rounded px-2 text-[10px] font-medium whitespace-nowrap cursor-pointer ${
+                          left > 82 ? "-translate-x-full" : left < 4 ? "translate-x-0" : "-translate-x-1/2"
+                        } ${
                           isSelected
-                            ? "bg-white text-[#0B0D11] ring-2 ring-blue-400"
-                            : "bg-blue-500/25 text-blue-200 border border-blue-400/40 hover:bg-blue-500/35"
+                            ? "bg-white text-[#0B0D11] ring-2 ring-blue-400 z-20"
+                            : "bg-blue-500/25 text-blue-200 border border-blue-400/40 hover:bg-blue-500/35 z-10"
                         }`}
                       >
                         {ev.label}

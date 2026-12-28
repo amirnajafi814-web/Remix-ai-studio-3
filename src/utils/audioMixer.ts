@@ -163,7 +163,8 @@ function scheduleSegmentAudioBuffer(
   buffer: AudioBuffer,
   entry: OutputTimelineEntry,
   gainValue: number,
-  sourceOffset = 0
+  sourceOffset = 0,
+  masterNoiseReduction = 0
 ) {
   const fx = entry.segment.audioFx;
   if (fx?.muted || entry.segment.freezeFrame) return;
@@ -187,7 +188,8 @@ function scheduleSegmentAudioBuffer(
     gainNode.gain.linearRampToValueAtTime(0.001, outStart + outDurTotal);
   }
 
-  buildAudioDspChain(offline, gainNode, offline.destination, fx?.noiseReduction || 0);
+  const combinedNr = Math.max(fx?.noiseReduction || 0, masterNoiseReduction || 0);
+  buildAudioDspChain(offline, gainNode, offline.destination, combinedNr);
 
   const processedBuffer =
     fx?.separationMode && fx.separationMode !== "none"
@@ -294,6 +296,7 @@ export async function mixExportAudioBuffer(
   const mainGain = (params.facecamConfig.gameplayVolume ?? 0.55) * mainTrackGain;
   const facecamGain = (params.facecamConfig.volume ?? 1) * facecamTrackGain;
   const facecamOffset = params.facecamConfig.offsetSeconds || 0;
+  const globalNoiseReduction = Math.max(0, Math.min(1, params.facecamConfig.noiseReduction ?? 0));
 
   // Voice/main activity windows used for real Audio Ducking automation on background clips
   const duckRanges = params.entries
@@ -302,9 +305,23 @@ export async function mixExportAudioBuffer(
 
   for (const entry of params.entries) {
     if (mainDecoded.buffer && entry.segment.camMode !== "facecam_full") {
-      scheduleSegmentAudioBuffer(offline, mainDecoded.buffer, entry, mainGain, 0);
+      scheduleSegmentAudioBuffer(
+        offline,
+        mainDecoded.buffer,
+        entry,
+        mainGain,
+        0,
+        globalNoiseReduction
+      );
     } else if (mainDecoded.buffer) {
-      scheduleSegmentAudioBuffer(offline, mainDecoded.buffer, entry, mainGain * 0.65, 0);
+      scheduleSegmentAudioBuffer(
+        offline,
+        mainDecoded.buffer,
+        entry,
+        mainGain * 0.65,
+        0,
+        globalNoiseReduction
+      );
     }
 
     if (
@@ -317,7 +334,8 @@ export async function mixExportAudioBuffer(
         facecamDecoded.buffer,
         entry,
         facecamGain,
-        facecamOffset
+        facecamOffset,
+        globalNoiseReduction
       );
     }
   }
@@ -383,7 +401,12 @@ export async function mixExportAudioBuffer(
               }
             }
 
-            buildAudioDspChain(offline, g, offline.destination, clip.noiseReduction || 0);
+            buildAudioDspChain(
+              offline,
+              g,
+              offline.destination,
+              Math.max(clip.noiseReduction || 0, globalNoiseReduction)
+            );
             const src = offline.createBufferSource();
             src.buffer = buf;
             src.connect(g);

@@ -89,6 +89,45 @@ input[type="range"].studio-slider::-moz-range-thumb {
   border: 2px solid #0B0D11;
 }
 
+/* GIF-style meme preview animations */
+@keyframes gifBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-5%) scale(1.04); }
+}
+@keyframes gifShake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  20% { transform: translateX(-2px) rotate(-2deg); }
+  40% { transform: translateX(2px) rotate(2deg); }
+  60% { transform: translateX(-2px) rotate(-1.5deg); }
+  80% { transform: translateX(2px) rotate(1.5deg); }
+}
+@keyframes gifWobble {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-5deg) scale(1.03); }
+  75% { transform: rotate(5deg) scale(1.03); }
+}
+@keyframes gifZoomLoop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+@keyframes gifGlitch {
+  0%, 88%, 100% { transform: translate(0, 0); filter: hue-rotate(0deg); }
+  91% { transform: translate(-2px, 1px); filter: hue-rotate(45deg); }
+  94% { transform: translate(2px, -1px); filter: hue-rotate(-35deg); }
+  97% { transform: translate(-1px, -1px); filter: hue-rotate(0deg); }
+}
+@keyframes gifSpinPop {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  40% { transform: rotate(8deg) scale(1.08); }
+  70% { transform: rotate(-6deg) scale(0.98); }
+}
+.animate-gif-bounce { animation: gifBounce 1.1s ease-in-out infinite; }
+.animate-gif-shake { animation: gifShake 0.65s ease-in-out infinite; }
+.animate-gif-wobble { animation: gifWobble 1.4s ease-in-out infinite; }
+.animate-gif-zoom-loop { animation: gifZoomLoop 1.5s ease-in-out infinite; }
+.animate-gif-glitch { animation: gifGlitch 1.6s steps(2, end) infinite; }
+.animate-gif-spin-pop { animation: gifSpinPop 1.3s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

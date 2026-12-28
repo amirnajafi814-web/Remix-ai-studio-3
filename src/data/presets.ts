@@ -251,7 +251,19 @@ export interface MemePreset {
   id: Exclude<MemeId, "custom">;
   name: string;
   kind: "image" | "card" | "sticker";
-  group: "image" | "fa" | "en" | "sticker" | "football" | "gaming" | "reaction" | "challenge" | "animated";
+  group:
+    | "ir_meme"
+    | "en_meme"
+    | "gif"
+    | "image"
+    | "fa"
+    | "en"
+    | "sticker"
+    | "football"
+    | "gaming"
+    | "reaction"
+    | "challenge"
+    | "animated";
   dir?: "rtl" | "ltr";
   imageUrl?: string;
   badgeText?: string;
@@ -262,9 +274,215 @@ export interface MemePreset {
   suggestedSfx: SfxId;
   tags?: string[];
   animated?: boolean;
+  gifEffect?: "bounce" | "shake" | "wobble" | "zoom_loop" | "glitch" | "spin_pop";
 }
 
 export const MEME_PRESETS: MemePreset[] = [
+  // New Iranian Funny Photo & GIF-style Memes
+  {
+    id: "ir_tea_drama",
+    name: "چای بریز داستان داره",
+    kind: "image",
+    group: "ir_meme",
+    imageUrl: "/src/assets/images/meme_ir_tea_drama_1798455585032.jpg",
+    defaultCaption: "چای بریز که داستان شروع شد!",
+    suggestedSfx: "dramatic_hit",
+    tags: ["ایرانی", "چای", "شوک", "خنده", "گیف"],
+    animated: true,
+    gifEffect: "zoom_loop",
+  },
+  {
+    id: "ir_tahdig_king",
+    name: "پادشاه تهدیگ",
+    kind: "image",
+    group: "ir_meme",
+    imageUrl: "/src/assets/images/meme_ir_tahdig_king_1798455585520.jpg",
+    defaultCaption: "تهدیگ مال منه!",
+    suggestedSfx: "applause",
+    tags: ["ایرانی", "تهدیگ", "برد", "خنده", "گیف"],
+    animated: true,
+    gifEffect: "bounce",
+  },
+  {
+    id: "ir_taxi_math",
+    name: "حساب‌کتابم قاطی شد",
+    kind: "image",
+    group: "ir_meme",
+    imageUrl: "/src/assets/images/meme_ir_taxi_math_1798455585704.jpg",
+    defaultCaption: "مغزم حساب‌کتابش ریخت!",
+    suggestedSfx: "glitch_sfx",
+    tags: ["ایرانی", "گیج", "محاسبه", "طنز", "گیف"],
+    animated: true,
+    gifEffect: "wobble",
+  },
+
+  // New Foreign Viral Photo & GIF-style Memes
+  {
+    id: "en_this_is_fine",
+    name: "This Is Fine",
+    kind: "image",
+    group: "en_meme",
+    dir: "ltr",
+    imageUrl: "/src/assets/images/meme_en_this_is_fine_1798455586004.jpg",
+    defaultCaption: "همه‌چی آرومه!",
+    suggestedSfx: "badumtss",
+    tags: ["خارجی", "وایرال", "fine", "آتش", "گیف"],
+    animated: true,
+    gifEffect: "shake",
+  },
+  {
+    id: "en_skeleton_wait",
+    name: "Waiting Forever",
+    kind: "image",
+    group: "en_meme",
+    dir: "ltr",
+    imageUrl: "/src/assets/images/meme_en_skeleton_wait_1798455586930.jpg",
+    defaultCaption: "منتظر پارت بعدی...",
+    suggestedSfx: "sad_trombone",
+    tags: ["خارجی", "اسکلت", "گیمر", "انتظار", "گیف"],
+    animated: true,
+    gifEffect: "wobble",
+  },
+  {
+    id: "en_sigma_hero",
+    name: "Sigma Mode",
+    kind: "image",
+    group: "en_meme",
+    dir: "ltr",
+    imageUrl: "/src/assets/images/meme_en_sigma_hero_1798455587473.jpg",
+    defaultCaption: "سیگما مود فعال!",
+    suggestedSfx: "bass_drop",
+    tags: ["خارجی", "سیگما", "گربه", "باحال", "گیف"],
+    animated: true,
+    gifEffect: "zoom_loop",
+  },
+
+  // New Animated GIF-Style Iranian & Foreign Reaction Cards
+  {
+    id: "ir_gif_salam",
+    name: "سلام بر شما!",
+    kind: "sticker",
+    group: "gif",
+    emoji: "👋",
+    badgeText: "سلام بر شما!",
+    cardBg: "#064E3B",
+    cardAccent: "#6EE7B7",
+    defaultCaption: "خوش اومدید بچه‌ها!",
+    suggestedSfx: "pop",
+    tags: ["گیف", "ایرانی", "سلام", "طنز"],
+    animated: true,
+    gifEffect: "bounce",
+  },
+  {
+    id: "ir_gif_khoobe",
+    name: "عجب چیزی شد!",
+    kind: "sticker",
+    group: "gif",
+    emoji: "🤯",
+    badgeText: "عجب چیزی شد!",
+    cardBg: "#312E81",
+    cardAccent: "#FDE047",
+    defaultCaption: "خدایی خیلی خفن بود",
+    suggestedSfx: "cinematic_impact",
+    tags: ["گیف", "ایرانی", "تعجب", "طنز"],
+    animated: true,
+    gifEffect: "zoom_loop",
+  },
+  {
+    id: "ir_gif_vaghean",
+    name: "واقعاً جدی میگی؟",
+    kind: "sticker",
+    group: "gif",
+    emoji: "🤨",
+    badgeText: "جدی میگی؟!",
+    cardBg: "#422006",
+    cardAccent: "#FBBF24",
+    defaultCaption: "دروغ نباشه فقط",
+    suggestedSfx: "record_scratch",
+    tags: ["گیف", "ایرانی", "شک", "خنده"],
+    animated: true,
+    gifEffect: "wobble",
+  },
+  {
+    id: "ir_gif_bodo",
+    name: "بدو که دیر شد!",
+    kind: "sticker",
+    group: "gif",
+    emoji: "🏃",
+    badgeText: "بدو دیر شد!",
+    cardBg: "#7C2D12",
+    cardAccent: "#FDBA74",
+    defaultCaption: "فرارررر!",
+    suggestedSfx: "whoosh",
+    tags: ["گیف", "ایرانی", "فرار", "طنز"],
+    animated: true,
+    gifEffect: "shake",
+  },
+  {
+    id: "en_gif_mindblown",
+    name: "BOOM Mind Blown",
+    kind: "sticker",
+    group: "gif",
+    dir: "ltr",
+    emoji: "💥",
+    badgeText: "MIND BLOWN!",
+    cardBg: "#450A0A",
+    cardAccent: "#FCD34D",
+    defaultCaption: "مغز ترکید!",
+    suggestedSfx: "boom",
+    tags: ["گیف", "خارجی", "انفجار", "وایرال"],
+    animated: true,
+    gifEffect: "shake",
+  },
+  {
+    id: "en_gif_nope",
+    name: "NOPE!",
+    kind: "sticker",
+    group: "gif",
+    dir: "ltr",
+    emoji: "🙅",
+    badgeText: "NOPE!",
+    cardBg: "#1F2937",
+    cardAccent: "#F87171",
+    defaultCaption: "اصلاً و ابداً!",
+    suggestedSfx: "funny_boing",
+    tags: ["گیف", "خارجی", "nope", "طنز"],
+    animated: true,
+    gifEffect: "spin_pop",
+  },
+  {
+    id: "en_gif_bruh_spin",
+    name: "BRUH 360",
+    kind: "sticker",
+    group: "gif",
+    dir: "ltr",
+    emoji: "💀",
+    badgeText: "BRUH...",
+    cardBg: "#0F172A",
+    cardAccent: "#38BDF8",
+    defaultCaption: "واقعاً چه کاری بود؟",
+    suggestedSfx: "glitch_sfx",
+    tags: ["گیف", "خارجی", "bruh", "اسکلت"],
+    animated: true,
+    gifEffect: "glitch",
+  },
+  {
+    id: "en_gif_sheesh",
+    name: "SHEESH!",
+    kind: "sticker",
+    group: "gif",
+    dir: "ltr",
+    emoji: "🥶",
+    badgeText: "SHEESH!",
+    cardBg: "#083344",
+    cardAccent: "#67E8F9",
+    defaultCaption: "عجب حرکتی!",
+    suggestedSfx: "levelup",
+    tags: ["گیف", "خارجی", "sheesh", "وایرال"],
+    animated: true,
+    gifEffect: "bounce",
+  },
+
   // 8 Reaction Photo Memes
   {
     id: "shocked_cat",

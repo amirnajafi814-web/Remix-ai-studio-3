@@ -202,6 +202,21 @@ export type MemeId =
   | "fb_save_pro"
   | "gm_respawn"
   | "gm_boss_music"
+  // Iranian & Foreign funny photo memes + animated GIF-style memes
+  | "ir_tea_drama"
+  | "ir_tahdig_king"
+  | "ir_taxi_math"
+  | "en_this_is_fine"
+  | "en_skeleton_wait"
+  | "en_sigma_hero"
+  | "ir_gif_salam"
+  | "ir_gif_khoobe"
+  | "ir_gif_vaghean"
+  | "ir_gif_bodo"
+  | "en_gif_mindblown"
+  | "en_gif_nope"
+  | "en_gif_bruh_spin"
+  | "en_gif_sheesh"
   | "custom";
 
 export type OverlayAnimationId =

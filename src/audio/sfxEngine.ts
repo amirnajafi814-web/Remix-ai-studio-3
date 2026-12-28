@@ -1017,6 +1017,11 @@ export async function renderSynthSfxToWavBlob(spec: CustomSynthSfxSpec): Promise
 class StudioSfxEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private voiceInputGain: GainNode | null = null;
+  private voiceHpf: BiquadFilterNode | null = null;
+  private voiceLpf: BiquadFilterNode | null = null;
+  private voiceComp: DynamicsCompressorNode | null = null;
+  private currentNoiseReduction = 0;
   private streamDest: MediaStreamAudioDestinationNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private customAudioCache = new Map<string, AudioBuffer>();
@@ -1031,11 +1036,54 @@ class StudioSfxEngine {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.85;
       this.masterGain.connect(this.ctx.destination);
+
+      // Dedicated DSP noise cancelling chain for connected <video> sources
+      this.voiceInputGain = this.ctx.createGain();
+      this.voiceInputGain.gain.value = 1;
+      this.voiceHpf = this.ctx.createBiquadFilter();
+      this.voiceHpf.type = "highpass";
+      this.voiceHpf.Q.value = 0.7;
+      this.voiceLpf = this.ctx.createBiquadFilter();
+      this.voiceLpf.type = "lowpass";
+      this.voiceLpf.Q.value = 0.7;
+      this.voiceComp = this.ctx.createDynamicsCompressor();
+      this.voiceComp.knee.value = 12;
+      this.voiceComp.attack.value = 0.006;
+      this.voiceComp.release.value = 0.12;
+
+      this.voiceInputGain.connect(this.voiceHpf);
+      this.voiceHpf.connect(this.voiceLpf);
+      this.voiceLpf.connect(this.voiceComp);
+      this.voiceComp.connect(this.masterGain);
+      this.applyNoiseReductionParams(this.currentNoiseReduction);
     }
     if (this.ctx.state === "suspended") {
       void this.ctx.resume();
     }
     return this.ctx;
+  }
+
+  private applyNoiseReductionParams(amount: number) {
+    if (!this.ctx || !this.voiceHpf || !this.voiceLpf || !this.voiceComp) return;
+    const nr = Math.max(0, Math.min(1, Number(amount) || 0));
+    const now = this.ctx.currentTime;
+    if (nr <= 0.01) {
+      // Transparent bypass
+      this.voiceHpf.frequency.setTargetAtTime(20, now, 0.04);
+      this.voiceLpf.frequency.setTargetAtTime(20000, now, 0.04);
+      this.voiceComp.threshold.setTargetAtTime(0, now, 0.04);
+      this.voiceComp.ratio.setTargetAtTime(1, now, 0.04);
+    } else {
+      this.voiceHpf.frequency.setTargetAtTime(65 + nr * 155, now, 0.04); // 65..220 Hz rumble cut
+      this.voiceLpf.frequency.setTargetAtTime(14000 - nr * 7800, now, 0.04); // 14k..6.2k Hz hiss cut
+      this.voiceComp.threshold.setTargetAtTime(-20 - nr * 16, now, 0.04);
+      this.voiceComp.ratio.setTargetAtTime(2 + nr * 4.5, now, 0.04);
+    }
+  }
+
+  public setNoiseReduction(amount: number) {
+    this.currentNoiseReduction = Math.max(0, Math.min(1, Number(amount) || 0));
+    this.applyNoiseReductionParams(this.currentNoiseReduction);
   }
 
   public getExportStream(): MediaStream {
@@ -1060,7 +1108,9 @@ class StudioSfxEngine {
     try {
       const ctx = this.ensureContext();
       const source = ctx.createMediaElementSource(videoEl);
-      if (this.masterGain) {
+      if (this.voiceInputGain) {
+        source.connect(this.voiceInputGain);
+      } else if (this.masterGain) {
         source.connect(this.masterGain);
       } else {
         source.connect(ctx.destination);

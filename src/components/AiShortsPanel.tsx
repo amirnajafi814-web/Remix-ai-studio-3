@@ -22,6 +22,7 @@ import {
   normalizeShortsCandidate,
   trimShortsCandidate,
 } from "../utils/shortsPlanner";
+import { postAiJson } from "../utils/aiClient";
 import { formatTime } from "../utils/time";
 
 interface AiShortsPanelProps {
@@ -75,11 +76,12 @@ export function AiShortsPanel({
 
     try {
       const keyframes = captureKeyframes ? await captureKeyframes().catch(() => []) : [];
-      const res = await fetch("/api/ai-shorts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: ctrl.signal,
-        body: JSON.stringify({
+      const data = await postAiJson<{
+        summary?: string;
+        shorts?: Partial<ShortsCandidate>[];
+      }>(
+        "/api/ai-shorts",
+        {
           duration: safeDur,
           channelMode,
           count,
@@ -100,13 +102,9 @@ export function AiShortsPanel({
             text: t.text,
           })),
           keyframes,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data?.error || "تحلیل هوشمند شورتز ناموفق بود.");
-        return;
-      }
+        },
+        { signal: ctrl.signal, contextLabel: "شورتز ساز" }
+      );
       const list = Array.isArray(data?.shorts)
         ? data.shorts.map((raw: Partial<ShortsCandidate>, i: number) =>
             normalizeShortsCandidate(raw, safeDur, i, Math.min(minDur, safeDur), Math.min(maxDur, safeDur))
@@ -123,7 +121,11 @@ export function AiShortsPanel({
       if ((err as { name?: string })?.name === "AbortError") {
         setError("تحلیل شورتز توسط کاربر متوقف شد.");
       } else {
-        setError("خطا در ارتباط با سرور هوش مصنوعی.");
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : "خطا در ارتباط با سرور هوش مصنوعی."
+        );
       }
     } finally {
       setLoading(false);
