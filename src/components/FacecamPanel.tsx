@@ -528,6 +528,92 @@ export function FacecamPanel({
               تقویت شفافیت صدا (Vocal Boost DSP): {config.voiceBoost ? "فعال" : "خاموش"}
             </button>
           </div>
+
+          {/* AI Eye Contact (Gaze-Zone Framing & Clarity Boost) */}
+          <div className="pt-2.5 mt-2 border-t border-white/[0.07] space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-cyan-200">
+                تماس چشمی هوشمند (Eye Contact)
+              </span>
+              <button
+                type="button"
+                data-testid="facecam-eye-contact-toggle"
+                onClick={() =>
+                  onChange({
+                    eyeContact: !config.eyeContact,
+                    eyeContactStrength: config.eyeContactStrength ?? 0.65,
+                  })
+                }
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
+                  config.eyeContact
+                    ? "bg-cyan-500 text-[#050B14]"
+                    : "bg-white/[0.08] text-slate-300 hover:bg-white/[0.15]"
+                }`}
+              >
+                {config.eyeContact ? "فعال" : "خاموش"}
+              </button>
+            </div>
+            <p className="text-[10px] leading-4 text-slate-400">
+              تنظیم هوشمند محور نگاه و روشنایی ناحیه چشم برای ارتباط قوی‌تر با مخاطب (اجرای سریع و آفلاین).
+            </p>
+            {config.eyeContact && (
+              <div className="space-y-2 pt-1">
+                <div>
+                  <div className="flex justify-between text-[10px] mb-1">
+                    <span className="text-slate-300">شدت تماس چشمی</span>
+                    <span className="font-mono-num text-cyan-300">
+                      {Math.round((config.eyeContactStrength ?? 0.65) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={config.eyeContactStrength ?? 0.65}
+                    onChange={(e) => onChange({ eyeContactStrength: Number(e.target.value) })}
+                    className="w-full studio-slider"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="flex justify-between text-[10px] mb-1">
+                      <span className="text-slate-400">نگاه افقی</span>
+                      <span className="font-mono-num text-slate-300">
+                        {Math.round((config.eyeContactOffsetX ?? 0) * 100)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-0.2}
+                      max={0.2}
+                      step={0.01}
+                      value={config.eyeContactOffsetX ?? 0}
+                      onChange={(e) => onChange({ eyeContactOffsetX: Number(e.target.value) })}
+                      className="w-full studio-slider"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[10px] mb-1">
+                      <span className="text-slate-400">نگاه عمودی</span>
+                      <span className="font-mono-num text-slate-300">
+                        {Math.round((config.eyeContactOffsetY ?? -0.04) * 100)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-0.2}
+                      max={0.2}
+                      step={0.01}
+                      value={config.eyeContactOffsetY ?? -0.04}
+                      onChange={(e) => onChange({ eyeContactOffsetY: Number(e.target.value) })}
+                      className="w-full studio-slider"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Extract audio & live dubbing */}

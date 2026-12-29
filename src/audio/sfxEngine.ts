@@ -1,5 +1,23 @@
 import type { CustomSynthSfxSpec, SfxId } from "../types/editor";
 
+export const BUILTIN_SFX_URLS: Partial<Record<SfxId, string>> = {
+  mp3_wow: "/assets/aistudio/wow-121578-1_eb2898e0.mp3",
+  mp3_wasted: "/assets/aistudio/wasted_fb7d5fa3.mp3",
+  mp3_suspence: "/assets/aistudio/suspence_c17e9215.mp3",
+  mp3_stomp_logo: "/assets/aistudio/stomp-logo-147151_35fccea4.mp3",
+  mp3_sneaky: "/assets/aistudio/sneaky_f0ae66f8.mp3",
+  mp3_scream: "/assets/aistudio/scream-121575_96794cd4.mp3",
+  mp3_sad_violin: "/assets/aistudio/sad-violin_2675c456.mp3",
+  mp3_sad_piano: "/assets/aistudio/sad-piano_8fd3b8fe.mp3",
+  mp3_run: "/assets/aistudio/run_9f9ad952.mp3",
+  mp3_party_time: "/assets/aistudio/party-time_04bf95df.mp3",
+  mp3_investigation: "/assets/aistudio/investigation_bfabd8e2.mp3",
+  mp3_fun_play: "/assets/aistudio/fun-play_27ade6f7.mp3",
+  mp3_fun_thinking: "/assets/aistudio/fun-thining_8196f28c.mp3",
+  mp3_fail: "/assets/aistudio/fail_f050f2c8.mp3",
+  mp3_crickets: "/assets/aistudio/crickets_d2b95003.mp3",
+};
+
 export function createNoiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const sampleRate = ctx.sampleRate;
   const length = sampleRate * 2;
@@ -921,6 +939,594 @@ export function scheduleSfxOnContext(
       break;
     }
 
+    case "natural_applause": {
+      // Multi-layered human hand clap transients + warm room reflection bed
+      const clapTimes = [0, 0.04, 0.075, 0.12, 0.155, 0.21, 0.25, 0.31, 0.36, 0.43, 0.49, 0.57, 0.64, 0.73, 0.82, 0.94, 1.08, 1.24];
+      clapTimes.forEach((off, i) => {
+        const t = now + off * ds;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1150 + (i % 5) * 280;
+        bp.Q.value = 1.6;
+        const g = ctx.createGain();
+        const peak = (0.16 + (i % 3) * 0.07) * (1 - off / 1.9) * gainScale;
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(peak, t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.065 * ds);
+        src.connect(bp).connect(g).connect(out);
+        src.start(t, (i * 0.09) % 1.2, 0.08 * ds);
+      });
+      const bed = ctx.createBufferSource();
+      bed.buffer = noiseBuffer;
+      const bedBp = ctx.createBiquadFilter();
+      bedBp.type = "bandpass";
+      bedBp.frequency.value = 980;
+      bedBp.Q.value = 0.65;
+      const bedGain = ctx.createGain();
+      bedGain.gain.setValueAtTime(0.001, now);
+      bedGain.gain.linearRampToValueAtTime(0.18 * gainScale, now + 0.18 * ds);
+      bedGain.gain.exponentialRampToValueAtTime(0.001, now + 1.55 * ds);
+      bed.connect(bedBp).connect(bedGain).connect(out);
+      bed.start(now);
+      bed.stop(now + 1.6 * ds);
+      break;
+    }
+
+    case "footsteps_gravel": {
+      // Four organic weighted crunch footsteps
+      [0, 0.36, 0.72, 1.08].forEach((off, i) => {
+        const t = now + off * ds;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(750 + (i % 2) * 180, t);
+        bp.frequency.exponentialRampToValueAtTime(1950, t + 0.09 * ds);
+        bp.Q.value = 1.1;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime((i % 2 === 0 ? 0.36 : 0.28) * gainScale, t + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16 * ds);
+        src.connect(bp).connect(g).connect(out);
+        src.start(t, (i * 0.23) % 1.0, 0.18 * ds);
+      });
+      break;
+    }
+
+    case "door_knock": {
+      // Three warm hollow wooden door knocks
+      [0, 0.21, 0.42].forEach((off, i) => {
+        const t = now + off * ds;
+        const body = ctx.createOscillator();
+        body.type = "triangle";
+        body.frequency.setValueAtTime(185 - i * 8, t);
+        body.frequency.exponentialRampToValueAtTime(92, t + 0.065 * ds);
+        const bg = ctx.createGain();
+        bg.gain.setValueAtTime(0.001, t);
+        bg.gain.linearRampToValueAtTime(0.72 * gainScale, t + 0.004);
+        bg.gain.exponentialRampToValueAtTime(0.001, t + 0.085 * ds);
+        body.connect(bg).connect(out);
+        body.start(t);
+        body.stop(t + 0.095 * ds);
+
+        const wood = ctx.createBufferSource();
+        wood.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 460;
+        bp.Q.value = 2.8;
+        const wg = ctx.createGain();
+        wg.gain.setValueAtTime(0.001, t);
+        wg.gain.linearRampToValueAtTime(0.32 * gainScale, t + 0.003);
+        wg.gain.exponentialRampToValueAtTime(0.001, t + 0.048 * ds);
+        wood.connect(bp).connect(wg).connect(out);
+        wood.start(t, 0.1 * i, 0.06 * ds);
+      });
+      break;
+    }
+
+    case "page_flip": {
+      // Crisp soft paper slide & flip
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "bandpass";
+      hp.Q.value = 1.9;
+      hp.frequency.setValueAtTime(1200, now);
+      hp.frequency.exponentialRampToValueAtTime(3400, now + 0.11 * ds);
+      hp.frequency.exponentialRampToValueAtTime(1600, now + 0.28 * ds);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.28 * gainScale, now + 0.035 * ds);
+      g.gain.linearRampToValueAtTime(0.42 * gainScale, now + 0.11 * ds);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.3 * ds);
+      src.connect(hp).connect(g).connect(out);
+      src.start(now, 0.2, 0.32 * ds);
+      break;
+    }
+
+    case "camera_shutter_pro": {
+      // Realistic mechanical dual-curtain DSLR shutter snap
+      [
+        { off: 0, freq: 2400, peak: 0.55, dur: 0.04 },
+        { off: 0.065, freq: 1850, peak: 0.42, dur: 0.055 },
+      ].forEach((part, idx) => {
+        const t = now + part.off * ds;
+        const click = ctx.createBufferSource();
+        click.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = part.freq;
+        bp.Q.value = 1.8;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(part.peak * gainScale, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.001, t + part.dur * ds);
+        click.connect(bp).connect(g).connect(out);
+        click.start(t, idx * 0.17, part.dur * ds + 0.01);
+      });
+      break;
+    }
+
+    case "wind_gust": {
+      // Soft atmospheric sweeping wind breeze
+      const dur = 1.65 * ds;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "bandpass";
+      lp.Q.value = 1.5;
+      lp.frequency.setValueAtTime(190, now);
+      lp.frequency.exponentialRampToValueAtTime(640, now + dur * 0.45);
+      lp.frequency.exponentialRampToValueAtTime(210, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.32 * gainScale, now + dur * 0.42);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(lp).connect(g).connect(out);
+      src.start(now, 0.3, dur + 0.05);
+      break;
+    }
+
+    case "animal_cat_meow": {
+      const dur = 0.62 * ds;
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(790, now + dur * 0.28);
+      osc.frequency.exponentialRampToValueAtTime(540, now + dur * 0.72);
+      osc.frequency.exponentialRampToValueAtTime(360, now + dur);
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = 3.2;
+      bp.frequency.setValueAtTime(920, now);
+      bp.frequency.exponentialRampToValueAtTime(1650, now + dur * 0.35);
+      bp.frequency.exponentialRampToValueAtTime(780, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.65 * gainScale, now + dur * 0.14);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(bp).connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.04);
+      break;
+    }
+
+    case "animal_dog_bark": {
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.26 * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(i === 0 ? 290 : 320, t);
+        osc.frequency.exponentialRampToValueAtTime(115, t + 0.14 * ds);
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(620, t);
+        bp.Q.value = 1.4;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.68 * gainScale, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.17 * ds);
+        osc.connect(bp).connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.19 * ds);
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuffer;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.22 * gainScale, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08 * ds);
+        n.connect(bp).connect(ng).connect(out);
+        n.start(t);
+        n.stop(t + 0.1 * ds);
+      }
+      break;
+    }
+
+    case "animal_duck_quack": {
+      for (let i = 0; i < 2; i++) {
+        const t = now + i * 0.22 * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(520, t);
+        osc.frequency.exponentialRampToValueAtTime(280, t + 0.13 * ds);
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 4.5;
+        bp.frequency.setValueAtTime(1100, t);
+        bp.frequency.exponentialRampToValueAtTime(680, t + 0.13 * ds);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.62 * gainScale, t + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.15 * ds);
+        osc.connect(bp).connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.17 * ds);
+      }
+      break;
+    }
+
+    case "animal_bird_chirp": {
+      [0, 0.15, 0.34, 0.48].forEach((off, idx) => {
+        const t = now + off * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        const base = idx % 2 === 0 ? 2250 : 2750;
+        osc.frequency.setValueAtTime(base, t);
+        osc.frequency.exponentialRampToValueAtTime(base + 1150, t + 0.055 * ds);
+        osc.frequency.exponentialRampToValueAtTime(base - 350, t + 0.1 * ds);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.36 * gainScale, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.11 * ds);
+        osc.connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.13 * ds);
+      });
+      break;
+    }
+
+    case "car_horn": {
+      [392, 493.88].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(freq, now);
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 1850;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.3 * gainScale, now + 0.02);
+        g.gain.setValueAtTime(0.28 * gainScale, now + 0.18 * ds);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.24 * ds);
+        g.gain.setValueAtTime(0.001, now + 0.28 * ds);
+        g.gain.linearRampToValueAtTime(0.32 * gainScale, now + 0.3 * ds);
+        g.gain.setValueAtTime(0.3 * gainScale, now + 0.62 * ds);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.72 * ds);
+        osc.connect(lp).connect(g).connect(out);
+        osc.start(now);
+        osc.stop(now + 0.76 * ds);
+      });
+      break;
+    }
+
+    case "car_engine_rev": {
+      const dur = 1.35 * ds;
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(68, now);
+      osc.frequency.exponentialRampToValueAtTime(215, now + dur * 0.42);
+      osc.frequency.exponentialRampToValueAtTime(105, now + dur * 0.72);
+      osc.frequency.exponentialRampToValueAtTime(240, now + dur * 0.9);
+      osc.frequency.exponentialRampToValueAtTime(74, now + dur);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(420, now);
+      lp.frequency.exponentialRampToValueAtTime(1450, now + dur * 0.45);
+      lp.frequency.exponentialRampToValueAtTime(480, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.45 * gainScale, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(lp).connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.05);
+      break;
+    }
+
+    case "car_tire_screech": {
+      const dur = 0.9 * ds;
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = 11;
+      bp.frequency.setValueAtTime(2450, now);
+      bp.frequency.exponentialRampToValueAtTime(1850, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.36 * gainScale, now + 0.04);
+      g.gain.setValueAtTime(0.3 * gainScale, now + dur * 0.75);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(bp).connect(g).connect(out);
+      n.start(now);
+      n.stop(now + dur + 0.04);
+      break;
+    }
+
+    case "typing_mechanical": {
+      const gaps = [0, 0.09, 0.17, 0.27, 0.34, 0.45, 0.56, 0.65, 0.73, 0.86];
+      gaps.forEach((off, i) => {
+        const t = now + off * ds;
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 2.8;
+        bp.frequency.value = 2600 + (i % 3) * 520;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.42 * gainScale, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+        n.connect(bp).connect(g).connect(out);
+        n.start(t, (i * 0.13) % 1.2, 0.04);
+      });
+      break;
+    }
+
+    case "typing_phone_tap": {
+      [0, 0.11, 0.21, 0.32, 0.44, 0.55].forEach((off, i) => {
+        const t = now + off * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(1150 + (i % 3) * 140, t);
+        osc.frequency.exponentialRampToValueAtTime(420, t + 0.025);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.32 * gainScale, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+        osc.connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.04);
+      });
+      break;
+    }
+
+    case "typing_fast_burst": {
+      for (let i = 0; i < 16; i++) {
+        const t = now + i * 0.048 * ds;
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuffer;
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 1800 + (i % 4) * 350;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.36 * gainScale, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+        n.connect(hp).connect(g).connect(out);
+        n.start(t, (i * 0.09) % 1.5, 0.03);
+      }
+      break;
+    }
+
+    case "gameover_classic": {
+      const notes = [392, 349.23, 311.13, 261.63];
+      notes.forEach((f, i) => {
+        const t = now + i * 0.22 * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(f, t);
+        if (i === notes.length - 1) {
+          osc.frequency.exponentialRampToValueAtTime(f * 0.88, t + 0.45 * ds);
+        }
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 1400;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.28 * gainScale, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + (i === notes.length - 1 ? 0.55 : 0.2) * ds);
+        osc.connect(lp).connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.6 * ds);
+      });
+      break;
+    }
+
+    case "gameover_powerdown": {
+      const dur = 1.05 * ds;
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + dur);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(2200, now);
+      lp.frequency.exponentialRampToValueAtTime(140, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.35 * gainScale, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(lp).connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.04);
+      break;
+    }
+
+    case "gameover_buzzer": {
+      [155, 162].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        osc.type = "sawtooth";
+        osc.frequency.value = freq;
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 950;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.32 * gainScale, now + 0.015);
+        g.gain.setValueAtTime(0.3 * gainScale, now + 0.58 * ds);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.68 * ds);
+        osc.connect(lp).connect(g).connect(out);
+        osc.start(now);
+        osc.stop(now + 0.72 * ds);
+      });
+      break;
+    }
+
+    case "voice_mumble_talk": {
+      const syllables = [260, 310, 240, 350, 290, 220, 340];
+      syllables.forEach((f, i) => {
+        const t = now + i * 0.1 * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * (i % 2 === 0 ? 1.18 : 0.86), t + 0.08 * ds);
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.value = 2.6;
+        bp.frequency.setValueAtTime(750 + (i % 3) * 280, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.45 * gainScale, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09 * ds);
+        osc.connect(bp).connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.1 * ds);
+      });
+      break;
+    }
+
+    case "voice_huh_question": {
+      const dur = 0.34 * ds;
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(510, now + dur);
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = 3.2;
+      bp.frequency.setValueAtTime(700, now);
+      bp.frequency.exponentialRampToValueAtTime(1450, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.5 * gainScale, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(bp).connect(g).connect(out);
+      osc.start(now);
+      osc.stop(now + dur + 0.04);
+      break;
+    }
+
+    case "voice_radio_chatter": {
+      const dur = 0.85 * ds;
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = 3.0;
+      bp.frequency.setValueAtTime(1450, now);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 11;
+      const lg = ctx.createGain();
+      lg.gain.value = 480;
+      lfo.connect(lg).connect(bp.frequency);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.32 * gainScale, now + 0.03);
+      g.gain.setValueAtTime(0.28 * gainScale, now + dur * 0.85);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(bp).connect(g).connect(out);
+      lfo.start(now);
+      n.start(now);
+      lfo.stop(now + dur + 0.04);
+      n.stop(now + dur + 0.04);
+      break;
+    }
+
+    case "weather_rain_loop": {
+      const dur = 1.9 * ds;
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer;
+      n.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 1200;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 5400;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.28 * gainScale, now + 0.2);
+      g.gain.setValueAtTime(0.26 * gainScale, now + dur - 0.3);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(hp).connect(lp).connect(g).connect(out);
+      n.start(now);
+      n.stop(now + dur + 0.05);
+      break;
+    }
+
+    case "weather_thunder": {
+      const dur = 1.85 * ds;
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1100, now);
+      lp.frequency.exponentialRampToValueAtTime(110, now + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.9 * gainScale, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.38 * gainScale, now + 0.32 * ds);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      n.connect(lp).connect(g).connect(out);
+      n.start(now);
+      n.stop(now + dur + 0.05);
+      break;
+    }
+
+    case "fx_firework_pop": {
+      const wh = ctx.createOscillator();
+      wh.type = "sine";
+      wh.frequency.setValueAtTime(620, now);
+      wh.frequency.exponentialRampToValueAtTime(1950, now + 0.38 * ds);
+      const wg = ctx.createGain();
+      wg.gain.setValueAtTime(0.001, now);
+      wg.gain.linearRampToValueAtTime(0.22 * gainScale, now + 0.08);
+      wg.gain.exponentialRampToValueAtTime(0.001, now + 0.4 * ds);
+      wh.connect(wg).connect(out);
+      wh.start(now);
+      wh.stop(now + 0.42 * ds);
+
+      const bt = now + 0.38 * ds;
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "bandpass";
+      lp.frequency.value = 1600;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.8 * gainScale, bt);
+      ng.gain.exponentialRampToValueAtTime(0.001, bt + 0.65 * ds);
+      n.connect(lp).connect(ng).connect(out);
+      n.start(bt);
+      n.stop(bt + 0.68 * ds);
+      break;
+    }
+
+    case "sfx_cash_register": {
+      [1318.5, 1975.5].forEach((f, i) => {
+        const t = now + i * 0.09 * ds;
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.45 * gainScale, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.55 * ds);
+        osc.connect(g).connect(out);
+        osc.start(t);
+        osc.stop(t + 0.58 * ds);
+      });
+      break;
+    }
+
     case "synth": {
       if (synthSpec) {
         scheduleCustomSynthOnContext(ctx, out, noiseBuffer, synthSpec, now, gainScale);
@@ -1138,6 +1744,11 @@ class StudioSfxEngine {
       void this.playCustomUrl(customUrl, volume);
       return;
     }
+    const builtinUrl = BUILTIN_SFX_URLS[id];
+    if (builtinUrl) {
+      void this.playCustomUrl(builtinUrl, volume, durationScale);
+      return;
+    }
     const ctx = this.ensureContext();
     const out = this.masterGain || ctx.destination;
     scheduleSfxOnContext(
@@ -1152,7 +1763,7 @@ class StudioSfxEngine {
     );
   }
 
-  public async playCustomUrl(url: string, volume = 0.8): Promise<void> {
+  public async playCustomUrl(url: string, volume = 0.8, durationScale = 1): Promise<void> {
     if (!url) return;
     try {
       const ctx = this.ensureContext();
@@ -1165,6 +1776,9 @@ class StudioSfxEngine {
       }
       const src = ctx.createBufferSource();
       src.buffer = buffer;
+      if (durationScale && durationScale !== 1) {
+        src.playbackRate.value = Math.max(0.5, Math.min(2.0, 1 / durationScale));
+      }
       const g = ctx.createGain();
       g.gain.value = Math.max(0.05, Math.min(1.4, volume));
       src.connect(g).connect(this.masterGain || ctx.destination);

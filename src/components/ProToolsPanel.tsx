@@ -26,9 +26,11 @@ import type {
   MaskShape,
   VideoSegment,
 } from "../types/editor";
+import { VIRTUAL_BACKGROUNDS } from "../data/presets";
 import { DEFAULT_BG_REMOVAL } from "../utils/backgroundRemoval";
 import { DEFAULT_COLOR_ADJUSTMENTS } from "../utils/proEffects";
 import { formatTimecode } from "../utils/time";
+import { VirtualBgControls } from "./VirtualBgControls";
 
 interface ProToolsPanelProps {
   selectedSegment?: VideoSegment;
@@ -589,19 +591,37 @@ export function ProToolsPanel({
                   </select>
                   <select
                     value={seg.bgRemoval.replaceMode}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextMode = e.target.value as BackgroundRemovalConfig["replaceMode"];
                       onUpdateSegment(seg.id, {
-                        bgRemoval: { ...DEFAULT_BG_REMOVAL, ...seg.bgRemoval, replaceMode: e.target.value as BackgroundRemovalConfig["replaceMode"] },
-                      })
-                    }
+                        bgRemoval: {
+                          ...DEFAULT_BG_REMOVAL,
+                          ...seg.bgRemoval,
+                          replaceMode: nextMode,
+                          bgImageUrl:
+                            nextMode === "image" && !seg.bgRemoval?.bgImageUrl
+                              ? VIRTUAL_BACKGROUNDS[0]?.imageUrl
+                              : seg.bgRemoval?.bgImageUrl,
+                        },
+                      });
+                    }}
                     className="bg-[#0D1016] border border-white/10 rounded-lg px-2 py-1 text-slate-100"
                   >
                     <option value="transparent">شفاف (شطرنجی)</option>
+                    <option value="image">تصویر پس‌زمینه (استودیو)</option>
                     <option value="blur">پس‌زمینه محو</option>
                     <option value="color">رنگ ساده</option>
                     <option value="gradient">گرادیانت</option>
                   </select>
                 </div>
+                <VirtualBgControls
+                  config={{ ...DEFAULT_BG_REMOVAL, ...seg.bgRemoval }}
+                  onChange={(patch) =>
+                    onUpdateSegment(seg.id, {
+                      bgRemoval: { ...DEFAULT_BG_REMOVAL, ...seg.bgRemoval, ...patch },
+                    })
+                  }
+                />
                 <SliderRow
                   label="حساسیت حذف"
                   value={seg.bgRemoval.tolerance}
@@ -626,7 +646,7 @@ export function ProToolsPanel({
                 />
                 <p className="text-[10px] leading-4 text-amber-300/90 flex gap-1">
                   <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  پردازش پیکسلی حاشیه‌ای درون مرورگر برای پس‌زمینه یکدست بهترین نتیجه را دارد؛ صحنه‌های شلوغ بیرونی نیازمند مدل هوش مصنوعی ML/سرور است.
+                  برای پس‌زمینه شلوغ بیرونی از دکمه «پاک‌کن و قلم هوشمند» برای تعیین دستی سوژه استفاده کنید؛ حذف عصبی خودکار صحنه‌های پیچیده نیازمند پردازش ML/سرور است.
                 </p>
               </div>
             )}

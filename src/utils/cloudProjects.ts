@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
@@ -12,7 +13,8 @@ import {
   where,
   type Timestamp,
 } from "firebase/firestore";
-import { db, handleFirestoreError, OperationType } from "../lib/firebase";
+import { auth, db, handleFirestoreError, OperationType } from "../lib/firebase";
+import { ensureUserProfile } from "../hooks/useAuth";
 import type {
   AspectRatio,
   ChannelModeId,
@@ -21,6 +23,7 @@ import type {
 } from "../types/editor";
 
 const MAX_FIRESTORE_PAYLOAD_BYTES = 850 * 1024; // Safety margin below Firestore 1MB doc limit
+const MAX_LIST_PROJECTS = 50;
 
 export interface CloudProjectSummary {
   projectId: string;
@@ -64,11 +67,9 @@ export function stripEphemeralMediaForCloud<T>(value: T): T {
     if (typeof node !== "object") return node;
     if (seen.has(node as object)) return undefined;
     seen.add(node as object);
-
     if (Array.isArray(node)) {
       return node.map((item) => walk(item)).filter((item) => item !== undefined);
     }
-
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(node as Record<string, unknown>)) {
       if (val === undefined) continue;
@@ -98,7 +99,8 @@ export async function listCloudProjects(uid: string): Promise<CloudProjectSummar
     const q = query(
       collection(db, "users", uid, "projects"),
       where("ownerId", "==", uid),
-      orderBy("updatedAt", "desc")
+      orderBy("updatedAt", "desc"),
+      limit(MAX_LIST_PROJECTS)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
@@ -120,11 +122,12 @@ export async function listCloudProjects(uid: string): Promise<CloudProjectSummar
       };
     });
   } catch (err) {
-    // Fallback without orderBy if composite index isn't created yet
+    // Fallback without orderBy if composite index is still building
     try {
       const qFallback = query(
         collection(db, "users", uid, "projects"),
-        where("ownerId", "==", uid)
+        where("ownerId", "==", uid),
+        limit(MAX_LIST_PROJECTS)
       );
       const snap = await getDocs(qFallback);
       return snap.docs
@@ -171,11 +174,13 @@ export async function saveCloudProject(
     editorState: EditorState;
   }
 ): Promise<void> {
+  if (auth.currentUser && auth.currentUser.uid === uid) {
+    await ensureUserProfile(auth.currentUser);
+  }
   const safeProjectId = sanitizeId(payload.projectId);
   const path = `users/${uid}/projects/${safeProjectId}`;
   const cleanFacecam = stripEphemeralMediaForCloud(payload.facecamConfig);
   const cleanState = stripEphemeralMediaForCloud(payload.editorState);
-
   const approxBytes = new TextEncoder().encode(
     JSON.stringify({ cleanFacecam, cleanState })
   ).length;
@@ -184,7 +189,6 @@ export async function saveCloudProject(
       "حجم اطلاعات تایم‌لاین از سقف ذخیره ابری (۸۵۰ کیلوبایت) بیشتر است. می‌توانید از بکاپ فایل JSON استفاده کنید."
     );
   }
-
   const ref = doc(db, "users", uid, "projects", safeProjectId);
   const baseFields = {
     name: (payload.name || "پروژه بدون نام").trim().slice(0, 160),
@@ -201,7 +205,6 @@ export async function saveCloudProject(
     editorState: cleanState,
     updatedAt: serverTimestamp(),
   };
-
   try {
     const existingSnap = await getDoc(ref);
     if (!existingSnap.exists()) {

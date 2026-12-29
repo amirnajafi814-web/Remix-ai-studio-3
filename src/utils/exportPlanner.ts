@@ -37,11 +37,11 @@ export function computeOutputDimensions(
     // Match native resolution when aspect matches; otherwise crop to largest clean fit without downscaling quality
     if (Math.abs(srcRatio - targetRatio) < 0.08) {
       return {
-        width: makeEven(Math.min(3840, Math.max(320, sourceSize.width))),
-        height: makeEven(Math.min(3840, Math.max(320, sourceSize.height))),
+        width: makeEven(Math.min(7680, Math.max(320, sourceSize.width))),
+        height: makeEven(Math.min(7680, Math.max(320, sourceSize.height))),
       };
     }
-    const maxShort = Math.min(2160, Math.min(sourceSize.width, sourceSize.height));
+    const maxShort = Math.min(4320, Math.min(sourceSize.width, sourceSize.height));
     const safeShort = Math.max(360, maxShort);
     if (aspectRatio === "9:16") {
       return { width: makeEven(safeShort), height: makeEven((safeShort * 16) / 9) };
@@ -53,7 +53,13 @@ export function computeOutputDimensions(
   }
 
   const shortSide =
-    resolution === "4k" ? 2160 : resolution === "1080p" || resolution === "source" ? 1080 : 720;
+    resolution === "8k"
+      ? 4320
+      : resolution === "4k"
+      ? 2160
+      : resolution === "1080p" || resolution === "source"
+      ? 1080
+      : 720;
 
   if (aspectRatio === "9:16") {
     return {
@@ -72,7 +78,7 @@ export function computeOutputDimensions(
 
 export const HEVC_EFFICIENCY_FACTOR = 0.68; // ~32% bitrate savings vs H.264 at similar perceptual quality
 export const AUDIO_BITRATE_OPTIONS_KBPS = [96, 128, 160, 192, 256, 320] as const;
-export const TARGET_SIZE_OPTIONS_GB = [2, 4, 6, 8] as const;
+export const TARGET_SIZE_OPTIONS_GB = [2, 4, 6, 8, 16, 24] as const;
 
 export interface BitrateLimits {
   minAcceptableBps: number;
@@ -105,8 +111,8 @@ export function getCodecBitrateLimits(
   codec: "h264" | "hevc" = "h264"
 ): BitrateLimits {
   const pixels = Math.max(320 * 240, width * height);
-  // Per-frame efficiency factor (60fps benefits from stronger temporal prediction)
-  const fpsFactor = fps === 60 ? 1.48 : 1.0;
+  // Per-frame efficiency factor (higher fps benefits from stronger temporal prediction)
+  const fpsFactor = fps === 120 ? 2.15 : fps === 60 ? 1.48 : 1.0;
   const codecFactor = codec === "hevc" ? HEVC_EFFICIENCY_FACTOR : 1.0;
   const rawMin = pixels * 30 * 0.045 * fpsFactor * codecFactor;
   const rawRec = pixels * 30 * 0.145 * fpsFactor * codecFactor;
@@ -114,8 +120,8 @@ export function getCodecBitrateLimits(
   const round100k = (v: number) => Math.max(300_000, Math.round(v / 100_000) * 100_000);
   return {
     minAcceptableBps: round100k(rawMin),
-    recommendedBps: round100k(rawRec),
-    maxUsefulBps: Math.min(120_000_000, round100k(rawMax)),
+    recommendedBps: Math.min(240_000_000, round100k(rawRec)),
+    maxUsefulBps: Math.min(240_000_000, round100k(rawMax)),
   };
 }
 
@@ -129,18 +135,22 @@ export function getRecommendedVideoBitrate(
   const effectivePixels =
     resolution === "source" && sourceSize
       ? sourceSize.width * sourceSize.height
+      : resolution === "8k"
+      ? 7680 * 4320
       : resolution === "4k"
       ? 3840 * 2160
       : resolution === "1080p" || resolution === "source"
       ? 1920 * 1080
       : 1280 * 720;
   const baseByPixels =
-    effectivePixels >= 3000 * 1800
+    effectivePixels >= 6000 * 3500
+      ? 68_000_000
+      : effectivePixels >= 3000 * 1800
       ? 24_000_000
       : effectivePixels >= 1600 * 900
       ? 10_000_000
       : 4_800_000;
-  const fpsFactor = fps === 60 ? 1.45 : 1.0;
+  const fpsFactor = fps === 120 ? 2.1 : fps === 60 ? 1.45 : 1.0;
   const qualityFactor =
     quality === "source_match"
       ? 1.75
@@ -152,7 +162,10 @@ export function getRecommendedVideoBitrate(
   const codecFactor = codec === "hevc" ? HEVC_EFFICIENCY_FACTOR : 1.0;
   return Math.max(
     400_000,
-    Math.round((baseByPixels * fpsFactor * qualityFactor * codecFactor) / 100_000) * 100_000
+    Math.min(
+      240_000_000,
+      Math.round((baseByPixels * fpsFactor * qualityFactor * codecFactor) / 100_000) * 100_000
+    )
   );
 }
 
@@ -215,7 +228,7 @@ export function resolveEffectiveExportBitrates(params: {
           params.sourceSize,
           effectiveCodec
         );
-    const videoBitrateBps = Math.max(300_000, Math.min(120_000_000, Math.round(rawVideoBps / 50_000) * 50_000));
+    const videoBitrateBps = Math.max(300_000, Math.min(240_000_000, Math.round(rawVideoBps / 50_000) * 50_000));
     const estimatedBytes = estimateExportSizeBytes(safeDur, videoBitrateBps, audioBitrateBps, params.includeAudio);
     let feasibility: TargetSizeFeasibility = "optimal";
     let warning: string | undefined;
@@ -254,12 +267,16 @@ export function resolveEffectiveExportBitrates(params: {
     params.includeAudio
   );
   const nearestGb = (bytes: number) =>
-    TARGET_SIZE_OPTIONS_GB.find((g) => g * 1024 * 1024 * 1024 >= bytes * 0.95) ?? 8;
+    TARGET_SIZE_OPTIONS_GB.find((g) => g * 1024 * 1024 * 1024 >= bytes * 0.95) ?? 24;
 
   if (rawVideoBps < limits.minAcceptableBps * 0.9) {
     const clampedBps = Math.max(300_000, Math.round(Math.max(rawVideoBps, limits.minAcceptableBps * 0.5) / 50_000) * 50_000);
     const recommendedResolution: ExportResolution =
-      params.resolution === "4k" ? "1080p" : params.resolution === "1080p" ? "720p" : "720p";
+      params.resolution === "8k"
+        ? "4k"
+        : params.resolution === "4k"
+        ? "1080p"
+        : "720p";
     const recGb = nearestGb(recommendedSizeForGoodQuality);
     return {
       mode,

@@ -9,7 +9,13 @@ import {
   safeParseJsonObject,
   sanitizeHookRetentionResponse,
   sanitizeShortsList,
-} from "./src/utils/aiResponse";
+} from "./src/utils/aiResponse.ts";
+import {
+  STUDIO_FAST_CANDIDATES,
+  STUDIO_REASONING_CANDIDATES,
+  createInteractionWithFallback,
+  registerTadvinBinRoutes,
+} from "./server/tadvinbinRoutes.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -75,6 +81,48 @@ const AVAILABLE_TRANSITIONS = [
   "whip_right",
   "light_leak",
   "glitch",
+  "page_curl",
+  "circular_reveal",
+  "radial_wipe",
+  "zoom_blur",
+  "split_screen",
+  "morph",
+  "smooth_warp",
+  "film_burn",
+  "liquid",
+  "perspective",
+  "blur_cross",
+  "zoom_punch",
+  "rgb_warp",
+  "flip_page",
+  "flash_cut",
+  "slide_up",
+  "slide_down",
+  "cinematic_dip",
+  "slash_reveal",
+  "dreamy_halo",
+  "raindrops_tr",
+  "ink_bloom",
+  "diamond_zoom",
+  "retro_flicker",
+  "black_flash",
+  "vintage_film_tr",
+  "shake_tr",
+  "snow_morph",
+  "damaged_tape",
+  "horizontal_open",
+  "bokeh_fade",
+  "camera_focus",
+  "sunset_glow",
+  "smoke_unveil",
+  "neon_sweep",
+  "vertical_close",
+  "tv_on",
+  "eclipse_expand",
+  "vertical_blur",
+  "scan_flash",
+  "fire_line",
+  "square_shrink",
 ];
 
 const AVAILABLE_SFX = [
@@ -98,6 +146,67 @@ const AVAILABLE_SFX = [
   "crowd_cheer",
   "typewriter",
   "rewind",
+  "laugh_track",
+  "gasp_shock",
+  "mario_lose_retro",
+  "whistle_ref",
+  "goal_horn",
+  "sad_fail_buzz",
+  "bonk_hit",
+  "punch_hit",
+  "vinyl_stop",
+  "airhorn",
+  "camera_zoom",
+  "coin_pickup",
+  "victory_fanfare",
+  "countdown_beep",
+  "heartbeat",
+  "censor_multi",
+  "evil_laugh_synth",
+  "whoosh_deep",
+  "natural_applause",
+  "footsteps_gravel",
+  "door_knock",
+  "page_flip",
+  "camera_shutter_pro",
+  "wind_gust",
+  // 15 real uploaded MP3 SFX
+  "mp3_wow",
+  "mp3_wasted",
+  "mp3_suspence",
+  "mp3_stomp_logo",
+  "mp3_sneaky",
+  "mp3_scream",
+  "mp3_sad_violin",
+  "mp3_sad_piano",
+  "mp3_run",
+  "mp3_party_time",
+  "mp3_investigation",
+  "mp3_fun_play",
+  "mp3_fun_thinking",
+  "mp3_fail",
+  "mp3_crickets",
+  // Animals, cars, typing, game over, talking, weather, fireworks, cash
+  "animal_cat_meow",
+  "animal_dog_bark",
+  "animal_duck_quack",
+  "animal_bird_chirp",
+  "car_horn",
+  "car_engine_rev",
+  "car_tire_screech",
+  "typing_mechanical",
+  "typing_phone_tap",
+  "typing_fast_burst",
+  "gameover_classic",
+  "gameover_powerdown",
+  "gameover_buzzer",
+  "voice_mumble_talk",
+  "voice_huh_question",
+  "voice_radio_chatter",
+  "weather_rain_loop",
+  "weather_thunder",
+  "fx_firework_pop",
+  "sfx_cash_register",
 ];
 
 const AVAILABLE_MEMES = [
@@ -801,15 +910,17 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: "20mb" }));
 
-  app.get("/api/ai-health", (_req, res) => {
+  const sendAiHealth = (_req: express.Request, res: express.Response) => {
     const key = process.env.GEMINI_API_KEY;
     const keyConfigured = Boolean(key && key !== "MY_GEMINI_API_KEY");
     res.json({
       ok: keyConfigured,
       model: AI_PRIMARY_MODEL,
+      fallbackModels: ["gemini-helium", "gemini-3.5-flash-lite"],
       keyConfigured,
       resilience: {
         retryEnabled: true,
+        modelFallbackEnabled: true,
         sanitizationEnabled: true,
         jsonRepairEnabled: true,
       },
@@ -821,10 +932,24 @@ async function createServer() {
         "/api/generate-image",
         "/api/ai-shorts",
         "/api/ai-hook-retention",
+        "/api/youtube/metadata",
+        "/api/youtube/analyze",
+        "/api/video/upload-raw",
+        "/api/youtube/ask",
+        "/api/analysis/blueprint",
+        "/api/analysis/prompts",
+        "/api/analysis/compare",
+        "/api/dissect/youtube",
+        "/api/dissect/upload-raw",
       ],
       checkedAt: Date.now(),
     });
-  });
+  };
+  app.get("/api/ai-health", sendAiHealth);
+  app.get("/api/health", sendAiHealth);
+
+  // Register integrated Tadvin-bin analysis, blueprint, prompt-pack, compare & dissection routes
+  registerTadvinBinRoutes(app, ai);
 
   app.post("/api/ai-edit", async (req, res) => {
     try {
@@ -865,12 +990,17 @@ async function createServer() {
       const channelHint =
         CHANNEL_MODE_HINTS[activeChannelMode] || CHANNEL_MODE_HINTS.football;
 
-      const userPrompt = (prompt || "").trim().slice(0, 1800);
+      const userPrompt = (prompt || "").trim().slice(0, 8000);
       const videoDuration = Math.max(1, Number(duration) || 60);
       const isLongVideo = videoDuration >= 600; // >= 10 min
+      const hasExplicitTarget =
+        typeof targetMinutes === "number" && Number.isFinite(targetMinutes) && targetMinutes > 0;
+      const safeTargetMinutes = hasExplicitTarget
+        ? Math.max(1, Math.min(50, Math.round(targetMinutes)))
+        : null;
       const targetSec =
-        typeof targetMinutes === "number" && targetMinutes > 0
-          ? Math.min(videoDuration, targetMinutes * 60)
+        safeTargetMinutes !== null
+          ? Math.min(videoDuration, safeTargetMinutes * 60)
           : isLongVideo
           ? Math.min(videoDuration, 900)
           : videoDuration;
@@ -934,14 +1064,25 @@ async function createServer() {
    - sfxId: ${AVAILABLE_SFX.join(", ")}
    - memeId: ${AVAILABLE_MEMES.join(", ")}
    - style متن: ${AVAILABLE_TEXT_STYLES.join(", ")}
-6. در summary به فارسی توضیح بده چطور ویدیو و دو دوربین را چیدی، کجا رمپ سرعت گذاشتی، چه جاهایی حذف شدند و مدت نهایی چقدر است.`;
+   - فونت‌های فارسی محلی (TTF) قابل پیشنهاد: Vazirmatn, Lalezar, Sahel, Samim, Shabnam, Parastoo, Tanha, Baloo Bhaijaan 2, Changa, Mada, Markazi Text, Readex Pro, Amiri, Noto Nastaliq Urdu, Vazir Code.
+   - راهنمای تحلیل هوشمند ترنزیشن و صدا:
+     * برای لحظه‌های باخت و سوتی از mp3_wasted، mp3_fail، mp3_sad_violin، mp3_crickets، gameover_classic، gameover_buzzer استفاده کن.
+     * برای شوک، وحشت و تعقیب از mp3_scream، mp3_run، mp3_suspence، mp3_investigation، weather_thunder استفاده کن.
+     * برای طنز و شیطنت از mp3_wow، mp3_sneaky، mp3_fun_play، mp3_fun_thinking، animal_duck_quack، voice_huh_question استفاده کن.
+     * برای جشن و پیروزی از mp3_party_time، fx_firework_pop، sfx_cash_register، victory_fanfare استفاده کن.
+     * برای صحنه‌های ماشین/سرعت از car_engine_rev، car_horn، car_tire_screech و برای متن/کد از typing_mechanical، typing_fast_burst استفاده کن.
+     * ترنزیشن‌های جدید (slash_reveal، dreamy_halo، raindrops_tr، ink_bloom، diamond_zoom، retro_flicker، black_flash، vintage_film_tr، shake_tr، snow_morph، damaged_tape، horizontal_open، bokeh_fade، camera_focus، sunset_glow، smoke_unveil، neon_sweep، vertical_close، tv_on، eclipse_expand، vertical_blur، scan_flash، fire_line، square_shrink) را متناسب با حس صحنه انتخاب کن.
+6. درک هوشمند زبان محاوره‌ای و پرامپت‌های «تدوین‌بین»:
+   - دستورات خودمانی و عامیانه فارسی (مثل «این تیکه رو خفن و سینمایی کن»، «کات تند بزن»، «وسطاش بارون و ویولن غمگین بنداز»، «جاهای خسته‌کننده رو ببُر»، «یه زوم شوک روی چهره‌م بزن») را دقیقاً به تنظیمات فنی تایم‌لاین تبدیل کن.
+   - اگر کاربر پرامپت یا نقشه تدوین خروجی «تدوین‌بین» را ارسال کرده، بندها، تایم‌کدها، ریتم، صداگذاری و اصلاحات آن را گام‌به‌گام روی segments، sfxEvents، texts و memes پیاده کن.
+7. در summary به فارسی توضیح بده چطور ویدیو و دو دوربین را چیدی، چرا این ترنزیشن‌ها و افکت‌های صوتی را انتخاب کردی، کجا رمپ سرعت گذاشتی، چه جاهایی حذف شدند و مدت نهایی چقدر است.`;
 
       const textBlock = [
         `حالت کانال: ${activeChannelMode}`,
         `نام ویدیو: ${videoTitle || "ویدیوی کاربر"}`,
         `مدت کل ویدیو: ${fmtClock(videoDuration)} (${videoDuration.toFixed(1)} ثانیه)`,
-        isLongVideo
-          ? `مدت هدف خروجی یوتیوب: حدود ${Math.round(targetSec / 60)} دقیقه (${Math.round(targetSec)} ثانیه)`
+        hasExplicitTarget || isLongVideo
+          ? `مدت هدف خروجی یوتیوب: حدود ${safeTargetMinutes ?? Math.round(targetSec / 60)} دقیقه (${Math.round(targetSec)} ثانیه)`
           : "",
         keepPriorities ? `اولویت‌های نگه‌داشتن کاربر: ${keepPriorities}` : "",
         styleHint ? `سبک پیشنهادی: ${styleHint}` : "",
@@ -976,22 +1117,18 @@ async function createServer() {
 
       contentBlocks.push({ type: "text", text: textBlock });
 
-      const interaction = await callGeminiWithRetry("ai-edit", () =>
-        ai.interactions.create({
-          model: AI_PRIMARY_MODEL,
-          system_instruction: systemInstruction,
-          input: contentBlocks,
-          store: false,
-          generation_config: {
-            thinking_level: "low",
-          },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: EDIT_PLAN_SCHEMA,
-          },
-        })
-      );
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "ai-edit",
+        candidates: STUDIO_REASONING_CANDIDATES,
+        system_instruction: systemInstruction,
+        input: contentBlocks,
+        timeoutMs: 95_000,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: EDIT_PLAN_SCHEMA,
+        },
+      });
 
       const parsed = safeParseJsonObject(interaction.output_text);
       if (!parsed) {
@@ -1182,7 +1319,7 @@ async function createServer() {
         activeAevfx?: Array<{ kind?: string; label?: string; start?: number; end?: number }>;
       };
 
-      const userPrompt = (prompt || "").trim().slice(0, 2000);
+      const userPrompt = (prompt || "").trim().slice(0, 8000);
       if (!userPrompt) {
         res.status(400).json({ error: "لطفاً دستور کارگردانی خود را بنویسید." });
         return;
@@ -1243,12 +1380,15 @@ async function createServer() {
 6. سایر شناسه‌های مجاز:
    - filter: ${AVAILABLE_FILTERS.join(", ")}
    - effect: ${AVAILABLE_EFFECTS.join(", ")}
-   - transition: ${AVAILABLE_TRANSITIONS.join(", ")}, page_curl, circular_reveal, radial_wipe, zoom_blur, split_screen, morph, smooth_warp, film_burn, liquid, perspective
-   - sfxId: ${AVAILABLE_SFX.join(", ")}, laugh_track, gasp_shock, mario_lose_retro, whistle_ref, goal_horn, sad_fail_buzz, bonk_hit, victory_fanfare
+   - transition: ${AVAILABLE_TRANSITIONS.join(", ")}
+   - sfxId: ${AVAILABLE_SFX.join(", ")}
+   - animatedOverlays.kind (با intensity و speed قابل تنظیم): confetti, rain_fall, snow_fall, crying_tears, wind_gust_fx, fireworks_spark, falling_leaves, bubble_float, star_twinkle, smoke_plume, lightning_bolt, explosion_burst, magic_particles, speed_lines
    - memeId: ${AVAILABLE_MEMES.join(", ")}, fb_golazo, fb_var, gm_clutch, rx_jawdrop, rx_plot_twist, ch_win_streak
    - style متن: ${AVAILABLE_TEXT_STYLES.join(", ")}, text_3d, gradient_pop, glass_card, metallic_chrome, embossed, animated_bg
+   - فونت‌های فارسی محلی (TTF): Vazirmatn, Lalezar, Sahel, Samim, Shabnam, Parastoo, Tanha, Baloo Bhaijaan 2, Changa, Mada, Markazi Text, Readex Pro, Amiri, Noto Nastaliq Urdu, Vazir Code
    - text.aevfxStyle: none, liquid_glass, light_sweep, ground_shadow_3d, camera_perspective_3d, text_extrusion_3d, long_shadow, deep_glow, cinematic_reveal, hologram, roughen_edges
-7. اگر کاربر خواست متن یا استیکر به حرکت متصل شود، attachToTrack: true بگذار.`;
+7. اگر کاربر خواست متن یا استیکر به حرکت متصل شود، attachToTrack: true بگذار. صحنه و حس ویدیو را تحلیل کن و بهترین ترکیب ترنزیشن، افکت صوتی واقعی (MP3 یا سنتزشده مثل حیوانات/ماشین/تایپ/گیم اور/صحبت)، پوشش جوی (باران/برف/اشک/باد/فشفشه/برگ/کاغذ رنگی با intensity و speed) و فونت فارسی مناسب را پیشنهاد بده.
+8. اگر دستور کاربر از «تدوین‌بین» (کالبدشکافی یا نقشه تدوین) آمده یا به زبان محاوره‌ای فارسی نوشته شده، قصد واقعی کاربر را دقیق بفهم و بدون حذف بی‌دلیل بخش‌های مهم، نسخه‌های اجرایی و دقیق بساز.`;
 
       const textBlock = [
         `عنوان پروژه: ${videoTitle || "ویدیوی کاربر"}`,
@@ -1285,22 +1425,18 @@ async function createServer() {
       }
       contentBlocks.push({ type: "text", text: textBlock });
 
-      const interaction = await callGeminiWithRetry("ai-director", () =>
-        ai.interactions.create({
-          model: AI_PRIMARY_MODEL,
-          system_instruction: systemInstruction,
-          input: contentBlocks,
-          store: false,
-          generation_config: {
-            thinking_level: "low",
-          },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: AI_DIRECTOR_SCHEMA,
-          },
-        })
-      );
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "ai-director",
+        candidates: STUDIO_REASONING_CANDIDATES,
+        system_instruction: systemInstruction,
+        input: contentBlocks,
+        timeoutMs: 95_000,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: AI_DIRECTOR_SCHEMA,
+        },
+      });
 
       const parsed = safeParseJsonObject(interaction.output_text);
       if (!parsed) {
@@ -1573,21 +1709,18 @@ async function createServer() {
 استایل پیشنهادی: ${captionStyle}.
 موضوع:\n${topicHint?.trim()}`;
 
-      const subInteraction = await callGeminiWithRetry("ai-subtitles", () =>
-        ai.interactions.create({
-          model: AI_PRIMARY_MODEL,
-          system_instruction:
-            "تو متخصص زیرنویس فارسی یوتیوب برای کانال‌های چالشی و سرگرمی هستی. فقط خروجی JSON معتبر برگردان.",
-          input: subPrompt,
-          store: false,
-          generation_config: { thinking_level: "low" },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: subSchema,
-          },
-        })
-      );
+      const { interaction: subInteraction } = await createInteractionWithFallback(ai, {
+        label: "ai-subtitles",
+        candidates: STUDIO_FAST_CANDIDATES,
+        system_instruction:
+          "تو متخصص زیرنویس فارسی یوتیوب برای کانال‌های چالشی و سرگرمی هستی. فقط خروجی JSON معتبر برگردان.",
+        input: subPrompt,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: subSchema,
+        },
+      });
 
       const parsed = safeParseJsonObject(subInteraction.output_text) as {
         subtitles?: Array<{
@@ -1732,21 +1865,18 @@ async function createServer() {
         .filter(Boolean)
         .join("\n");
 
-      const interaction = await callGeminiWithRetry("suggest-images", () =>
-        ai.interactions.create({
-          model: AI_PRIMARY_MODEL,
-          system_instruction:
-            "تو کارگردان هنری یک کانال طنز و چالش یوتیوب هستی. هیچ عکسی نمی‌سازی؛ فقط پیشنهاد عکس‌های بامزه و توضیحی می‌دهی تا کاربر خودش اول اجازه دهد.",
-          input: promptText,
-          store: false,
-          generation_config: { thinking_level: "low" },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema: suggestSchema,
-          },
-        })
-      );
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "suggest-images",
+        candidates: STUDIO_FAST_CANDIDATES,
+        system_instruction:
+          "تو کارگردان هنری یک کانال طنز و چالش یوتیوب هستی. هیچ عکسی نمی‌سازی؛ فقط پیشنهاد عکس‌های بامزه و توضیحی می‌دهی تا کاربر خودش اول اجازه دهد.",
+        input: promptText,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: suggestSchema,
+        },
+      });
 
       const parsed = safeParseJsonObject(interaction.output_text) as {
         suggestions?: Array<Record<string, unknown>>;
@@ -2013,21 +2143,16 @@ ${JSON.stringify(subtitlesSummary)}
   ]
 }`;
 
-      const interaction = await callGeminiWithRetry("ai-shorts", () =>
-        ai.interactions.create({
-          model: AI_PRIMARY_MODEL,
-          system_instruction: shortsSystem,
-          input: contentBlocks as never,
-          store: false,
-          generation_config: {
-            thinking_level: "low",
-          },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-          },
-        })
-      );
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "ai-shorts",
+        candidates: STUDIO_FAST_CANDIDATES,
+        system_instruction: shortsSystem,
+        input: contentBlocks,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+        },
+      });
 
       const parsed = safeParseJsonObject(interaction.output_text);
       if (!parsed) {
@@ -2156,21 +2281,16 @@ ${JSON.stringify(subtitlesSummary)}
   "actionableFixes": ["پیشنهاد عملی کوتاه"]
 }`;
 
-      const interaction = await callGeminiWithRetry("ai-hook-retention", () =>
-        ai.interactions.create({
-          model: AI_PRIMARY_MODEL,
-          system_instruction: hookSystem,
-          input: contentBlocks as never,
-          store: false,
-          generation_config: {
-            thinking_level: "low",
-          },
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-          },
-        })
-      );
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "ai-hook-retention",
+        candidates: STUDIO_FAST_CANDIDATES,
+        system_instruction: hookSystem,
+        input: contentBlocks,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+        },
+      });
 
       const parsed = safeParseJsonObject(interaction.output_text);
       if (!parsed) {
@@ -2205,10 +2325,38 @@ ${JSON.stringify(subtitlesSummary)}
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, "dist");
-    app.use(express.static(distDir));
-    app.get("*", (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          const base = path.basename(filePath).toLowerCase();
+          if (base.endsWith(".webmanifest")) {
+            res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+            res.setHeader("Cache-Control", "no-cache");
+          } else if (base === "sw.js" || base === "registersw.js") {
+            res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+            res.setHeader("Service-Worker-Allowed", "/");
+            res.setHeader("Cache-Control", "no-cache");
+          } else if (base.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      })
+    );
+    app.get("/api/*", (_req, res) => {
+      res.status(404).json({ error: "آدرس API مورد نظر یافت نشد." });
+    });
+    app.get("*", (req, res) => {
+      if (
+        /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|mp3|wav|m4a|mp4|webm|webmanifest|json|map)$/i.test(
+          req.path
+        )
+      ) {
+        res.status(404).send("Not found");
+        return;
+      }
       const indexHtml = path.join(distDir, "index.html");
       if (fs.existsSync(indexHtml)) {
+        res.setHeader("Cache-Control", "no-cache");
         res.sendFile(indexHtml);
       } else {
         res.status(404).send("Build not found");

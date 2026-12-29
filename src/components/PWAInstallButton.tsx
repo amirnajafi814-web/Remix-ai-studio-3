@@ -5,11 +5,13 @@ import { usePWAInstall } from "../hooks/usePWAInstall";
 interface PWAInstallButtonProps {
   compact?: boolean;
   showGuideWhenUnavailable?: boolean;
+  variant?: "dark" | "glass";
 }
 
 export function PWAInstallButton({
   compact = false,
   showGuideWhenUnavailable = false,
+  variant = "dark",
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, isAndroid, install } =
     usePWAInstall();
@@ -26,10 +28,21 @@ export function PWAInstallButton({
     return null;
   }
 
+  const baseClass =
+    variant === "glass"
+      ? compact
+        ? "inline-flex items-center justify-center gap-1 h-9 w-9 sm:w-auto sm:px-3 text-xs font-bold text-white bg-emerald-500/85 hover:bg-emerald-500 border border-white/40 backdrop-blur-md rounded-full whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
+        : "inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-emerald-500/85 hover:bg-emerald-500 border border-white/40 backdrop-blur-md rounded-full whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
+      : compact
+        ? "inline-flex items-center gap-1 p-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+        : "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer";
+
   return (
     <>
       <button
         type="button"
+        data-testid="pwa-install-btn"
+        aria-label={canShowDirect ? "نصب برنامه" : "راهنمای نصب برنامه"}
         onClick={() => {
           if (canShowDirect) {
             void install();
@@ -38,18 +51,20 @@ export function PWAInstallButton({
           }
         }}
         title="نصب برنامه روی گوشی یا کامپیوتر"
-        className={
-          compact
-            ? "inline-flex items-center gap-1 p-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-            : "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-        }
+        className={baseClass}
       >
         {canShowDirect ? (
           <Download className="w-3.5 h-3.5 shrink-0" />
         ) : (
           <Smartphone className="w-3.5 h-3.5 shrink-0" />
         )}
-        {!compact && (canShowDirect ? "نصب برنامه" : "نصب روی گوشی")}
+        {compact ? (
+          variant === "glass" ? (
+            <span className="hidden sm:inline">{canShowDirect ? "نصب برنامه" : "نصب اپ"}</span>
+          ) : null
+        ) : (
+          <span>{canShowDirect ? "نصب برنامه" : "نصب روی گوشی"}</span>
+        )}
       </button>
 
       {showGuide && (

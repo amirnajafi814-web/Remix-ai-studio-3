@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { applyBackgroundRemovalToImageData, DEFAULT_BG_REMOVAL } from "./backgroundRemoval.ts";
+import {
+  applyBackgroundRemovalToImageData,
+  applyManualMaskOverlay,
+  DEFAULT_BG_REMOVAL,
+} from "./backgroundRemoval.ts";
 
 function makeTestImage(
   width: number,
@@ -66,5 +70,35 @@ describe("backgroundRemoval", () => {
     assert.equal(data[3], 0);
     const centerIdx = (10 * 20 + 10) * 4;
     assert.equal(data[centerIdx + 3], 255);
+  });
+
+  it("applies manual mask brush strokes: red erases alpha, green restores original pixels", () => {
+    const orig = new Uint8ClampedArray([
+      120, 80, 40, 255,   // pixel 0: kept originally, painted red -> should erase
+      200, 150, 100, 255, // pixel 1: erased originally, painted green -> should restore
+      50, 60, 70, 255,    // pixel 2: unpainted -> unchanged
+    ]);
+    const current = new Uint8ClampedArray([
+      120, 80, 40, 255,
+      0, 0, 0, 0,
+      50, 60, 70, 180,
+    ]);
+    const mask = new Uint8ClampedArray([
+      239, 68, 68, 220,  // Red erase brush
+      34, 197, 94, 220,  // Green keep brush
+      0, 0, 0, 0,        // Transparent / unpainted
+    ]);
+
+    applyManualMaskOverlay(current, orig, mask, 3);
+
+    // Pixel 0 erased
+    assert.equal(current[3], 0);
+    // Pixel 1 restored to original RGB & alpha
+    assert.equal(current[4], 200);
+    assert.equal(current[5], 150);
+    assert.equal(current[6], 100);
+    assert.equal(current[7], 255);
+    // Pixel 2 untouched
+    assert.equal(current[11], 180);
   });
 });

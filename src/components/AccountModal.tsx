@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { User } from "firebase/auth";
+import type { AppUser } from "../hooks/useAuth";
 import {
   Cloud,
   CloudUpload,
@@ -19,7 +19,7 @@ import { formatTime } from "../utils/time";
 
 interface AccountModalProps {
   open: boolean;
-  user: User | null;
+  user: AppUser | null;
   signingIn: boolean;
   authError: string | null;
   currentProjectId: string;

@@ -34,6 +34,7 @@ export interface FirestoreErrorInfo {
     email: string | null | undefined;
     emailVerified: boolean | undefined;
     isAnonymous: boolean | undefined;
+    tenantId: string | null | undefined;
     providerInfo: Array<{
       providerId: string;
       displayName: string | null;
@@ -58,6 +59,7 @@ export function handleFirestoreError(
       email: user?.email,
       emailVerified: user?.emailVerified,
       isAnonymous: user?.isAnonymous,
+      tenantId: user?.tenantId,
       providerInfo: (user?.providerData || []).map((p) => ({
         providerId: p.providerId,
         displayName: p.displayName,

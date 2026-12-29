@@ -1,4 +1,4 @@
-import { createNoiseBuffer, scheduleSfxOnContext } from "../audio/sfxEngine";
+import { BUILTIN_SFX_URLS, createNoiseBuffer, scheduleSfxOnContext } from "../audio/sfxEngine";
 import type {
   AudioClip,
   FacecamConfig,
@@ -464,14 +464,18 @@ export async function mixExportAudioBuffer(
       if (localTrackGain <= 0.001) continue;
       const finalGain = Math.max(0.05, Math.min(1.5, sfx.volume * localTrackGain));
 
-      if (sfx.sfxId === "custom") {
-        const cacheKey = sfx.customAudioRefId || sfx.customAudioUrl || sfx.id;
+      const builtinUrl = BUILTIN_SFX_URLS[sfx.sfxId];
+      if (sfx.sfxId === "custom" || builtinUrl) {
+        const cacheKey = builtinUrl || sfx.customAudioRefId || sfx.customAudioUrl || sfx.id;
         let decodedBuf = customCache.get(cacheKey);
         if (decodedBuf === undefined) {
           decodedBuf = null;
           try {
             let blob: Blob | null = null;
-            if (params.resolveCustomSfxBlob) {
+            if (builtinUrl) {
+              const res = await fetch(builtinUrl);
+              if (res.ok) blob = await res.blob();
+            } else if (params.resolveCustomSfxBlob) {
               blob = await params.resolveCustomSfxBlob(sfx);
             } else if (sfx.customAudioUrl) {
               const res = await fetch(sfx.customAudioUrl);
@@ -492,8 +496,10 @@ export async function mixExportAudioBuffer(
           g.connect(offline.destination);
           const src = offline.createBufferSource();
           src.buffer = decodedBuf;
+          const ds = sfx.durationScale ?? 1;
+          if (ds !== 1) src.playbackRate.value = Math.max(0.5, Math.min(2.0, 1 / ds));
           src.connect(g);
-          const playable = Math.min(decodedBuf.duration, Math.max(0.05, params.totalDuration - outTime));
+          const playable = Math.min(decodedBuf.duration * Math.max(0.5, ds), Math.max(0.05, params.totalDuration - outTime));
           src.start(outTime, 0, playable);
         }
         continue;

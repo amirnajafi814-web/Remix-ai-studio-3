@@ -52,7 +52,40 @@ export type TransitionId =
   | "smooth_warp"
   | "film_burn"
   | "liquid"
-  | "perspective";
+  | "perspective"
+  | "blur_cross"
+  | "zoom_punch"
+  | "rgb_warp"
+  | "flip_page"
+  | "flash_cut"
+  | "slide_up"
+  | "slide_down"
+  | "cinematic_dip"
+  // 24 New Transitions from CapCut screenshots
+  | "slash_reveal"
+  | "dreamy_halo"
+  | "raindrops_tr"
+  | "ink_bloom"
+  | "diamond_zoom"
+  | "retro_flicker"
+  | "black_flash"
+  | "vintage_film_tr"
+  | "shake_tr"
+  | "snow_morph"
+  | "damaged_tape"
+  | "horizontal_open"
+  | "bokeh_fade"
+  | "camera_focus"
+  | "sunset_glow"
+  | "smoke_unveil"
+  | "neon_sweep"
+  | "vertical_close"
+  | "tv_on"
+  | "eclipse_expand"
+  | "vertical_blur"
+  | "scan_flash"
+  | "fire_line"
+  | "square_shrink";
 
 export type SfxId =
   | "whoosh"
@@ -93,6 +126,49 @@ export type SfxId =
   | "censor_multi"
   | "evil_laugh_synth"
   | "whoosh_deep"
+  | "natural_applause"
+  | "footsteps_gravel"
+  | "door_knock"
+  | "page_flip"
+  | "camera_shutter_pro"
+  | "wind_gust"
+  // 15 Uploaded Real MP3 Sound Effects
+  | "mp3_wow"
+  | "mp3_wasted"
+  | "mp3_suspence"
+  | "mp3_stomp_logo"
+  | "mp3_sneaky"
+  | "mp3_scream"
+  | "mp3_sad_violin"
+  | "mp3_sad_piano"
+  | "mp3_run"
+  | "mp3_party_time"
+  | "mp3_investigation"
+  | "mp3_fun_play"
+  | "mp3_fun_thinking"
+  | "mp3_fail"
+  | "mp3_crickets"
+  // Extra Synthesized Categories (Animals, Cars, Typing, Game Over, Talking, Weather)
+  | "animal_cat_meow"
+  | "animal_dog_bark"
+  | "animal_duck_quack"
+  | "animal_bird_chirp"
+  | "car_horn"
+  | "car_engine_rev"
+  | "car_tire_screech"
+  | "typing_mechanical"
+  | "typing_phone_tap"
+  | "typing_fast_burst"
+  | "gameover_classic"
+  | "gameover_powerdown"
+  | "gameover_buzzer"
+  | "voice_mumble_talk"
+  | "voice_huh_question"
+  | "voice_radio_chatter"
+  | "weather_rain_loop"
+  | "weather_thunder"
+  | "fx_firework_pop"
+  | "sfx_cash_register"
   | "synth"
   | "custom";
 
@@ -235,7 +311,15 @@ export type OverlayAnimationId =
   | "rotate_3d"
   | "typewriter"
   | "word_by_word"
-  | "combo_epic";
+  | "combo_epic"
+  | "blur_slide"
+  | "elastic_pop"
+  | "whip_zoom"
+  | "glitch_flash"
+  | "flip_3d"
+  | "vapor_fade"
+  | "drop_bounce"
+  | "cinematic_push";
 
 export type MemeAnimation = OverlayAnimationId;
 
@@ -360,6 +444,11 @@ export interface FacecamConfig {
   shadowStrength?: number; // 0..1
   noiseReduction?: number; // 0..1 DSP voice cleanup
   voiceBoost?: boolean; // emphasize speech frequencies via DSP
+  // AI Eye Contact (intelligent gaze-zone framing & eye-region clarity lift)
+  eyeContact?: boolean;
+  eyeContactStrength?: number; // 0..1
+  eyeContactOffsetX?: number; // -0.2..0.2
+  eyeContactOffsetY?: number; // -0.2..0.2
 }
 
 export type CameraTrackMode = "follow_subject" | "auto_reframe" | "lock_zoom";
@@ -508,9 +597,11 @@ export interface BackgroundRemovalConfig {
   mode: "edge_matte" | "chroma_plus";
   tolerance: number; // 10..120 RGB Euclidean distance threshold
   feather: number; // 0..40 soft edge transition
-  replaceMode: "transparent" | "blur" | "color" | "gradient";
+  replaceMode: "transparent" | "blur" | "color" | "gradient" | "image";
   bgColor?: string;
   bgColorEnd?: string;
+  bgImageUrl?: string; // preset studio scene or uploaded virtual background
+  manualMaskDataUrl?: string; // low-res PNG brush map: Red=Erase, Green=Keep
   targetColorHex?: string; // optional seed override for chroma_plus
   edgeBias?: number; // 0..1 preserve center subject
 }
@@ -670,6 +761,14 @@ export interface OverlayVideoClip {
   objectUrl?: string; // ephemeral, never persisted
   isDemoPattern?: boolean;
   accentColor?: string;
+  // Green-screen / image overlay / crop / entrance & exit animation support
+  mediaKind?: "video" | "image";
+  chromaKey?: ChromaKeyConfig;
+  crop?: ClipCrop;
+  cropAspect?: string; // "free" | "16:9" | "9:16" | "1:1" | "4:5" | "4:3" | "21:9"
+  animIn?: OverlayAnimationId;
+  animOut?: OverlayAnimationId;
+  animDuration?: number; // 0.12..1.2s
 }
 
 export type AnimatedOverlayKind =
@@ -694,7 +793,15 @@ export type AnimatedOverlayKind =
   | "red_card_flash"
   | "trophy_rain"
   | "gaming_killfeed"
-  | "comic_shock_lines";
+  | "comic_shock_lines"
+  | "rain_fall"
+  | "snow_fall"
+  | "crying_tears"
+  | "wind_gust_fx"
+  | "fireworks_spark"
+  | "falling_leaves"
+  | "bubble_float"
+  | "star_twinkle";
 
 export interface AnimatedOverlayClip {
   id: string;
@@ -705,6 +812,7 @@ export interface AnimatedOverlayClip {
   end: number;
   opacity: number; // 0..1
   intensity: number; // 0.2..1.5
+  speed?: number; // 0.25..3.0 animation speed multiplier
   color?: string;
   x?: number; // normalized 0..1 anchor X
   y?: number; // normalized 0..1 anchor Y
@@ -798,6 +906,8 @@ export interface MemeEvent {
   customImageUrl?: string;
   trackId?: string;
   attachToTrack?: boolean;
+  crop?: ClipCrop;
+  cropAspect?: string; // "free" | "16:9" | "9:16" | "1:1" | "4:5" | "4:3" | "21:9"
 }
 
 export interface TextOverlay {
@@ -961,13 +1071,13 @@ export interface ProxyMediaRecord {
   updatedAt: number;
 }
 
-export type ExportResolution = "source" | "720p" | "1080p" | "4k";
-export type ExportFps = 30 | 60;
+export type ExportResolution = "source" | "720p" | "1080p" | "4k" | "8k";
+export type ExportFps = 30 | 60 | 120;
 export type ExportQuality = "standard" | "high" | "ultra" | "source_match" | "custom";
 export type ExportFormat = "mp4" | "webm";
 export type ExportCodec = "auto" | "h264" | "hevc";
 export type ExportMode = "quality" | "target_size";
-export type ExportTargetSizeGb = 2 | 4 | 6 | 8;
+export type ExportTargetSizeGb = 2 | 4 | 6 | 8 | 16 | 24;
 export type ExportEngineKind = "webcodecs_mp4" | "mediarecorder_mp4" | "mediarecorder_webm";
 
 export interface ExportSettings {
@@ -989,10 +1099,13 @@ export interface ResolutionSupport {
   height: number;
   fps30: boolean;
   fps60: boolean;
+  fps120?: boolean;
   h264Fps30?: boolean;
   h264Fps60?: boolean;
+  h264Fps120?: boolean;
   hevcFps30?: boolean;
   hevcFps60?: boolean;
+  hevcFps120?: boolean;
 }
 
 export interface ExportCapabilities {
@@ -1075,7 +1188,15 @@ export interface ExportResultInfo {
 
 export interface StoredMediaRef {
   id: string;
-  kind: "main_video" | "facecam_video" | "audio_clip" | "broll_video" | "proxy_video" | "custom_sfx";
+  kind:
+    | "main_video"
+    | "facecam_video"
+    | "audio_clip"
+    | "broll_video"
+    | "proxy_video"
+    | "custom_sfx"
+    | "vault_image"
+    | "vault_gif";
   name: string;
   mimeType: string;
   sizeBytes: number;
@@ -1089,6 +1210,9 @@ export interface ProjectRecord {
   name: string;
   version: number;
   updatedAt: number;
+  deletedAt?: number | null;
+  estimatedBytes?: number;
+  thumbnailDataUrl?: string | null;
   channelMode: ChannelModeId;
   aspectRatio: AspectRatio;
   targetMinutes: number;

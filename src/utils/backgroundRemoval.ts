@@ -231,3 +231,37 @@ export function applyBackgroundRemovalToImageData(
     removedRatio: totalPixels > 0 ? removedPixels / totalPixels : 0,
   };
 }
+
+/**
+ * Applies a painted user mask buffer on top of auto-removed alpha:
+ * - Red-dominant stroke (r > 60 && r > g + 20) -> Erase (alpha = 0, پاک‌کن)
+ * - Green-dominant stroke (g > 60 && g > r + 20) -> Keep / Restore (alpha = origAlpha, دست نزن)
+ */
+export function applyManualMaskOverlay(
+  data: Uint8ClampedArray,
+  origRgba: Uint8ClampedArray,
+  maskRgba: Uint8ClampedArray,
+  pixelCount: number
+): void {
+  const n = Math.min(pixelCount, Math.floor(data.length / 4), Math.floor(origRgba.length / 4), Math.floor(maskRgba.length / 4));
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const ma = maskRgba[o + 3];
+    if (ma < 24) continue;
+    const mr = maskRgba[o];
+    const mg = maskRgba[o + 1];
+    if (mr > 60 && mr > mg + 20) {
+      // User painted Erase (red)
+      const strength = Math.min(1, ma / 200);
+      data[o + 3] = Math.round(data[o + 3] * (1 - strength));
+    } else if (mg > 60 && mg > mr + 20) {
+      // User painted Keep (green) -> restore original subject pixels cleanly
+      const strength = Math.min(1, ma / 200);
+      data[o] = Math.round(data[o] * (1 - strength) + origRgba[o] * strength);
+      data[o + 1] = Math.round(data[o + 1] * (1 - strength) + origRgba[o + 1] * strength);
+      data[o + 2] = Math.round(data[o + 2] * (1 - strength) + origRgba[o + 2] * strength);
+      data[o + 3] = Math.round(data[o + 3] * (1 - strength) + origRgba[o + 3] * strength);
+    }
+  }
+}
+

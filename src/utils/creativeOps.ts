@@ -223,6 +223,78 @@ export function computeOverlayAnimationTransform(params: OverlayAnimParams): Ove
       alpha *= Math.min(1, localTime / 0.08);
       break;
     }
+    case "blur_slide": {
+      if (pIn < 1) {
+        const e = easeOutCubic(pIn);
+        offsetX += (1 - e) * baseDim * 0.18 * power;
+        scale *= 1.12 - 0.12 * e;
+        alpha *= Math.pow(e, 1.3);
+      }
+      break;
+    }
+    case "elastic_pop": {
+      if (pIn < 1) {
+        const elastic =
+          pIn === 0
+            ? 0
+            : Math.pow(2, -9 * pIn) * Math.sin((pIn * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+        scale *= Math.max(0.15, elastic);
+        alpha *= Math.min(1, pIn * 3);
+      }
+      break;
+    }
+    case "whip_zoom": {
+      if (pIn < 1) {
+        const e = easeOutCubic(pIn);
+        scale *= 0.25 + e * 0.75;
+        offsetX -= (1 - e) * baseDim * 0.26 * power;
+        rotationDeg += (1 - e) * -12 * power;
+        alpha *= Math.min(1, pIn * 2.4);
+      }
+      break;
+    }
+    case "glitch_flash": {
+      if (pIn < 1) {
+        const jitter = (1 - pIn) * baseDim * 0.045 * power;
+        offsetX += Math.sin(localTime * 95) * jitter;
+        offsetY += Math.cos(localTime * 71) * jitter * 0.4;
+        alpha *= pIn < 0.25 || Math.sin(localTime * 68) > -0.35 ? Math.min(1, pIn * 2.4) : 0.35;
+      }
+      break;
+    }
+    case "flip_3d": {
+      if (pIn < 1) {
+        const e = easeOutCubic(pIn);
+        const angle = (1 - e) * Math.PI;
+        scale *= 0.7 + 0.3 * Math.max(0.15, Math.abs(Math.cos(angle)));
+        rotationDeg += Math.sin(angle) * 22 * power;
+        alpha *= Math.min(1, e * 1.9);
+      }
+      break;
+    }
+    case "vapor_fade": {
+      if (pIn < 1) {
+        const e = easeOutCubic(pIn);
+        offsetY += (1 - e) * baseDim * 0.07 * power;
+        scale *= 0.92 + 0.08 * e;
+        alpha *= e * e;
+      }
+      break;
+    }
+    case "drop_bounce": {
+      if (pIn < 1) {
+        const drop = pIn < 0.55 ? (pIn / 0.55) * (pIn / 0.55) : 1 - Math.abs(Math.sin(((pIn - 0.55) / 0.45) * Math.PI)) * 0.22 * (1 - (pIn - 0.55) / 0.45);
+        offsetY -= (1 - drop) * baseDim * 0.28 * power;
+        alpha *= Math.min(1, pIn * 3);
+      }
+      break;
+    }
+    case "cinematic_push": {
+      const slowDrift = Math.min(1, localTime / safeDur);
+      scale *= 0.94 + easeOutCubic(Math.min(1, pIn)) * 0.06 + slowDrift * 0.06 * power;
+      alpha *= Math.min(1, easeOutCubic(pIn) * 1.25);
+      break;
+    }
   }
 
   // Exit motion
@@ -270,6 +342,43 @@ export function computeOverlayAnimationTransform(params: OverlayAnimParams): Ove
       case "shake":
         offsetX += Math.sin(localTime * 50) * baseDim * 0.012 * outEase;
         alpha *= pOut;
+        break;
+      case "blur_slide":
+        offsetX -= outEase * baseDim * 0.18 * power;
+        scale *= 1 + outEase * 0.12;
+        alpha *= pOut * pOut;
+        break;
+      case "elastic_pop":
+        scale *= Math.max(0.12, 1 + Math.sin(outEase * Math.PI) * 0.18 - outEase * 0.92);
+        alpha *= Math.pow(pOut, 1.4);
+        break;
+      case "whip_zoom":
+        scale *= 1 + outEase * 0.95 * power;
+        offsetX += outEase * baseDim * 0.24 * power;
+        rotationDeg += outEase * 10 * power;
+        alpha *= pOut;
+        break;
+      case "glitch_flash":
+        offsetX += Math.sin(localTime * 110) * baseDim * 0.05 * outEase * power;
+        alpha *= Math.sin(localTime * 75) > -0.2 ? pOut : pOut * 0.25;
+        break;
+      case "flip_3d":
+        rotationDeg -= outEase * 32 * power;
+        scale *= Math.max(0.18, 1 - outEase * 0.65);
+        alpha *= pOut;
+        break;
+      case "vapor_fade":
+        offsetY -= outEase * baseDim * 0.08 * power;
+        scale *= 1 + outEase * 0.1;
+        alpha *= pOut * pOut;
+        break;
+      case "drop_bounce":
+        offsetY += outEase * outEase * baseDim * 0.3 * power;
+        alpha *= pOut;
+        break;
+      case "cinematic_push":
+        scale *= Math.max(0.5, 1 - outEase * 0.16 * power);
+        alpha *= Math.pow(pOut, 1.3);
         break;
     }
   }

@@ -32,7 +32,9 @@ import {
   loadAevfxPresets,
   saveAevfxPreset,
 } from "../utils/aevfxEngine";
+import { VIRTUAL_BACKGROUNDS } from "../data/presets";
 import { DEFAULT_BG_REMOVAL } from "../utils/backgroundRemoval";
+import { VirtualBgControls } from "./VirtualBgControls";
 
 interface AevfxPanelProps {
   aevfxClips: AevfxClip[];
@@ -221,17 +223,26 @@ export const AevfxPanel: React.FC<AevfxPanelProps> = ({
               </select>
               <select
                 value={bgCfg.replaceMode}
-                onChange={(e) =>
-                  updateBg({ replaceMode: e.target.value as BackgroundRemovalConfig["replaceMode"] })
-                }
+                onChange={(e) => {
+                  const nextMode = e.target.value as BackgroundRemovalConfig["replaceMode"];
+                  updateBg({
+                    replaceMode: nextMode,
+                    bgImageUrl:
+                      nextMode === "image" && !bgCfg.bgImageUrl
+                        ? VIRTUAL_BACKGROUNDS[0]?.imageUrl
+                        : bgCfg.bgImageUrl,
+                  });
+                }}
                 className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-slate-200"
               >
                 <option value="transparent">شفاف (شطرنجی)</option>
+                <option value="image">تصویر پس‌زمینه (استودیو)</option>
                 <option value="blur">پس‌زمینه محو</option>
                 <option value="color">رنگ ساده</option>
                 <option value="gradient">گرادیانت</option>
               </select>
             </div>
+            <VirtualBgControls config={bgCfg} onChange={updateBg} />
             <label className="block">
               <span className="text-slate-400">حساسیت حذف ({Math.round(bgCfg.tolerance)})</span>
               <input

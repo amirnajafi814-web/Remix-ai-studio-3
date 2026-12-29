@@ -61,6 +61,11 @@ import type {
   VideoSegment,
 } from "../types/editor";
 import { MOTION_PATH_PRESETS } from "../utils/creativeOps";
+import {
+  computeCenteredCropForAspect,
+  CROP_RATIO_PRESETS,
+  type CropRatioId,
+} from "../utils/cropPresets";
 import type { LibraryFavorites } from "../utils/libraryPrefs";
 import { formatCompactClock } from "../utils/time";
 import { CameraTrackPanel } from "./CameraTrackPanel";
@@ -231,6 +236,9 @@ interface LibrarySidebarProps {
   onAddBridgeToTimeline?: (bridge: RetentionBridgePhrase) => void;
   onApplyDropFix?: (drop: RetentionDropPoint) => void;
   captureKeyframes?: () => Promise<Array<{ time: number; dataUrl: string }>>;
+  onAddChromaOverlay?: () => void;
+  externalAiPrompt?: string | null;
+  externalAiPromptNonce?: number;
 }
 
 const ROLE_LABELS: Record<PhotoAssetRole, string> = {
@@ -255,6 +263,8 @@ export function LibrarySidebar({
   aiError,
   aiHistory,
   onRunAiEdit,
+  externalAiPrompt,
+  externalAiPromptNonce,
   onUpdateSegment,
   onApplySpeedRampAll,
   onApplyFilter,
@@ -332,6 +342,7 @@ export function LibrarySidebar({
   onPreviewAevfxChange,
   onRunAiDirector,
   aiDirectorLoading = false,
+  onAddChromaOverlay,
   onExtractAudio,
   onAddRecordedDub,
   projectName = "پروژه ریمیکس",
@@ -426,6 +437,12 @@ export function LibrarySidebar({
       onClearRequestedSubTab?.();
     }
   }, [requestedToolSubTab, onClearRequestedSubTab]);
+
+  useEffect(() => {
+    if (externalAiPrompt && externalAiPromptNonce) {
+      setAiText(externalAiPrompt);
+    }
+  }, [externalAiPrompt, externalAiPromptNonce]);
 
   const tabs: Array<{ id: SidebarTab; label: string; icon: typeof Wand2 }> = [
     { id: "ai", label: "هوشمند", icon: Wand2 },
@@ -548,6 +565,57 @@ export function LibrarySidebar({
               </p>
             </div>
 
+            {/* AI Eye Contact Card (Direct quick access from AI tab) */}
+            <div className="p-3 rounded-xl bg-gradient-to-l from-cyan-500/12 via-blue-500/10 to-transparent border border-cyan-400/30 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-cyan-200">
+                    تماس چشمی هوشمند (Eye Contact)
+                  </h3>
+                  <p className="text-[10px] text-slate-400 mt-0.5 leading-4">
+                    بهبود محور نگاه و روشنایی چشم‌ها در ویدیوی فیس‌کم برای تعامل بیشتر با مخاطب.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="ai-eye-contact-toggle"
+                  onClick={() =>
+                    onFacecamChange({
+                      enabled: true,
+                      eyeContact: !facecamConfig.eyeContact,
+                      eyeContactStrength: facecamConfig.eyeContactStrength ?? 0.65,
+                    })
+                  }
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold cursor-pointer shrink-0 transition-colors ${
+                    facecamConfig.eyeContact
+                      ? "bg-cyan-400 text-[#04101A]"
+                      : "bg-white/[0.08] text-slate-200 hover:bg-white/[0.16]"
+                  }`}
+                >
+                  {facecamConfig.eyeContact ? "فعال ✓" : "روشن کن"}
+                </button>
+              </div>
+              {facecamConfig.eyeContact && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex justify-between text-[10px]">
+                    <span className="text-slate-300">شدت تنظیم نگاه</span>
+                    <span className="font-mono-num text-cyan-300">
+                      {Math.round((facecamConfig.eyeContactStrength ?? 0.65) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={facecamConfig.eyeContactStrength ?? 0.65}
+                    onChange={(e) => onFacecamChange({ eyeContactStrength: Number(e.target.value) })}
+                    className="w-full studio-slider"
+                  />
+                </div>
+              )}
+            </div>
+
             {/* Simple Long-Form Condensation Card */}
             <div className="space-y-3 pt-3 border-t border-white/[0.07]">
               <div className="space-y-1">
@@ -559,18 +627,61 @@ export function LibrarySidebar({
                 </p>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs text-slate-300">
-                  مدت ویدیوی خروجی (هدف)
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="target-minutes-slider" className="block text-xs text-slate-300">
+                    مدت ویدیوی خروجی (دستی و هوش مصنوعی)
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <input
+                      id="target-minutes-input"
+                      data-testid="target-minutes-input"
+                      type="number"
+                      min={1}
+                      max={50}
+                      step={1}
+                      value={Math.max(1, Math.min(50, Math.round(targetMinutes)))}
+                      onChange={(e) => {
+                        const raw = Number(e.target.value);
+                        if (!Number.isFinite(raw)) return;
+                        onChangeTargetMinutes(Math.max(1, Math.min(50, Math.round(raw))));
+                      }}
+                      aria-label="مدت هدف به دقیقه"
+                      className="w-12 h-6 px-1.5 text-center text-xs font-mono-num font-bold bg-[#171B24] border border-amber-500/40 rounded-md text-amber-300 focus:outline-none focus:border-amber-400"
+                    />
+                    <span className="text-[11px] text-slate-400">دقیقه</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <input
+                    id="target-minutes-slider"
+                    data-testid="target-minutes-slider"
+                    type="range"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={Math.max(1, Math.min(50, Math.round(targetMinutes)))}
+                    onChange={(e) => onChangeTargetMinutes(Number(e.target.value))}
+                    aria-label="نوار انتخاب بازه زمانی ویدیو از ۱ تا ۵۰ دقیقه"
+                    className="w-full studio-slider cursor-pointer"
+                  />
+                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                    <span>۱ دقیقه</span>
+                    <span>۲۵ دقیقه</span>
+                    <span>۵۰ دقیقه</span>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-3 gap-1.5">
-                  {[10, 15, 20].map((m) => (
+                  {[10, 15, 20, 25, 30, 35, 40, 45, 50].map((m) => (
                     <button
                       key={m}
                       type="button"
+                      data-testid={`target-minutes-preset-${m}`}
                       onClick={() => onChangeTargetMinutes(m)}
-                      className={`py-2 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-                        targetMinutes === m
+                      className={`py-1.5 text-[11px] font-semibold rounded-lg border cursor-pointer transition-colors ${
+                        Math.round(targetMinutes) === m
                           ? "bg-amber-500 text-[#0B0D11] border-amber-400"
                           : "bg-[#171B24] border-white/[0.08] text-slate-200 hover:border-white/25"
                       }`}
@@ -2025,7 +2136,7 @@ export function LibrarySidebar({
                             </button>
                           )}
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-3 gap-2.5">
                           <div className="space-y-1">
                             <div className="flex justify-between text-[10px]">
                               <span className="text-slate-400">شدت</span>
@@ -2035,6 +2146,7 @@ export function LibrarySidebar({
                             </div>
                             <input
                               type="range"
+                              data-testid="overlay-intensity-slider"
                               min={0.2}
                               max={1.5}
                               step={0.05}
@@ -2042,6 +2154,28 @@ export function LibrarySidebar({
                               onChange={(e) =>
                                 onUpdateOverlay(selectedOverlay.id, {
                                   intensity: Number(e.target.value),
+                                })
+                              }
+                              className="w-full studio-slider"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-[10px]">
+                              <span className="text-slate-400">سرعت</span>
+                              <span className="font-mono-num text-cyan-300">
+                                {(selectedOverlay.speed ?? 1).toFixed(2)}x
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              data-testid="overlay-speed-slider"
+                              min={0.25}
+                              max={3.0}
+                              step={0.05}
+                              value={selectedOverlay.speed ?? 1}
+                              onChange={(e) =>
+                                onUpdateOverlay(selectedOverlay.id, {
+                                  speed: Number(e.target.value),
                                 })
                               }
                               className="w-full studio-slider"
@@ -2351,6 +2485,12 @@ export function LibrarySidebar({
                       { id: "ترنزیشن", label: "ووش و گلیچ" },
                       { id: "طنز", label: "طنز" },
                       { id: "هیجان", label: "تشویق" },
+                      { id: "طبیعی و محیطی", label: "طبیعی/باران" },
+                      { id: "حیوانات", label: "حیوانات" },
+                      { id: "ماشین", label: "ماشین" },
+                      { id: "تایپ", label: "تایپ" },
+                      { id: "گیم اور", label: "گیم اور" },
+                      { id: "صحبت", label: "صحبت" },
                       { id: "سفارشی", label: "سفارشی" },
                     ] as const
                   ).map((cat) => (
@@ -2555,12 +2695,24 @@ export function LibrarySidebar({
 
             {toolSubTab === "meme" && (
               <div className="space-y-4">
-                {/* Selected Meme Animation & Keyframes */}
+                {onAddChromaOverlay && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-add-chroma-btn"
+                    onClick={onAddChromaOverlay}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500/18 hover:bg-emerald-500/28 border border-emerald-400/40 text-xs font-bold text-emerald-200 cursor-pointer transition-colors"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    افزودن ویدیو / تصویر پرده سبز (کروماکی)
+                  </button>
+                )}
+
+                {/* Selected Meme Animation, Crop & Keyframes */}
                 {selectedMeme && onUpdateMeme && (
                   <div className="p-2.5 rounded-lg bg-[#0D1016] border border-violet-500/40 space-y-2">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-semibold text-violet-300 truncate">
-                        انیمیشن: {selectedMeme.caption || "استیکر/میم انتخاب‌شده"}
+                        تنظیمات و انیمیشن: {selectedMeme.caption || "استیکر/میم انتخاب‌شده"}
                       </span>
                       {onSeekTo && (
                         <button
@@ -2599,6 +2751,30 @@ export function LibrarySidebar({
                           <option key={a.id} value={a.id}>{a.label}</option>
                         ))}
                       </select>
+                    </div>
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-slate-400 block">برش و مقیاس کادر تصویر</span>
+                      <div className="flex flex-wrap gap-1">
+                        {CROP_RATIO_PRESETS.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateMeme(selectedMeme.id, {
+                                cropAspect: c.id,
+                                crop: computeCenteredCropForAspect(16, 9, c.id as CropRatioId),
+                              })
+                            }
+                            className={`px-2 py-1 rounded text-[10px] font-mono-num cursor-pointer transition-colors ${
+                              (selectedMeme.cropAspect || "free") === c.id
+                                ? "bg-violet-500 text-white font-bold"
+                                : "bg-[#171B24] text-slate-300 hover:bg-white/[0.1]"
+                            }`}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">

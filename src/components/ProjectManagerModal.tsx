@@ -64,6 +64,7 @@ interface ProjectManagerModalProps {
   onDeleteProxy: (mediaId: string) => void;
   onClearAllProxies: () => void;
   onRelinkOriginal: () => void;
+  onRequestPersistentStorage?: () => void;
 }
 
 const REASON_LABELS: Record<ProjectSnapshot["reason"], string> = {
@@ -120,6 +121,7 @@ export function ProjectManagerModal({
   onDeleteProxy,
   onClearAllProxies,
   onRelinkOriginal,
+  onRequestPersistentStorage,
 }: ProjectManagerModalProps) {
   const [snapLabel, setSnapLabel] = useState("");
   const backupInputRef = useRef<HTMLInputElement>(null);
@@ -172,10 +174,10 @@ export function ProjectManagerModal({
                 : "ذخیره خودکار فعال"}
             </span>
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span className="inline-flex items-center gap-1.5">
               <HardDrive className="w-3.5 h-3.5 text-amber-400" />
-              حافظه IndexedDB / OPFS
+              حافظه IndexedDB / OPFS (سقف هدف 30 GB)
             </span>
             <span className="font-mono-num text-slate-200">
               {storageInfo?.usageBytes != null && storageInfo?.quotaBytes != null
@@ -193,8 +195,24 @@ export function ProjectManagerModal({
               />
             </div>
           ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span className={`text-[10.5px] ${storageInfo?.isPersisted ? "text-emerald-300" : "text-slate-400"}`}>
+              {storageInfo?.isPersisted
+                ? "✓ حافظه پایدار فعال است"
+                : "سقف واقعی تابع فضای آزاد دیسک و مرورگر است"}
+            </span>
+            {onRequestPersistentStorage && !storageInfo?.isPersisted && (
+              <button
+                type="button"
+                onClick={onRequestPersistentStorage}
+                className="px-2.5 py-1 text-[10.5px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200 rounded-md cursor-pointer"
+              >
+                فعال‌سازی حافظه پایدار
+              </button>
+            )}
+          </div>
           <p className="text-[10px] text-slate-500 leading-5">
-            ویدیوهای زیر ۲ گیگابایت در OPFS مرورگر (نه در localStorage) ذخیره می‌شوند تا هنگام رفرش یا قطع اینترنت بازیابی شوند. فایل‌های بسیار سنگین (۳ تا ۴ ساعته / بالای ۲ گیگابایت) بدون کپی اضافه به‌صورت مستقیم از دستگاه خوانده می‌شوند.
+            فایل‌های تا ۸ گیگابایت در OPFS مرورگر (نه localStorage) به‌صورت جریانی ذخیره می‌شوند تا با رفرش یا قطع اینترنت حفظ شوند؛ سقف هدف استودیو ۳۰ گیگابایت است اما مقدار واقعی را مرورگر بر اساس فضای خالی دستگاه تعیین می‌کند.
           </p>
           {oversizedSourceNotice && (
             <div className="text-[11px] text-sky-200 bg-sky-500/10 border border-sky-500/25 rounded-md px-2.5 py-1.5 leading-5">

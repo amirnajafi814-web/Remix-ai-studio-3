@@ -15,6 +15,8 @@ import {
   testConnection,
 } from "../lib/firebase";
 
+export type AppUser = User;
+
 export interface AuthState {
   user: User | null;
   authReady: boolean;
@@ -25,11 +27,15 @@ export interface AuthState {
   clearAuthError: () => void;
 }
 
-async function upsertUserProfile(user: User): Promise<void> {
+export async function ensureUserProfile(user: User): Promise<void> {
   if (!user.emailVerified) return;
   const path = `users/${user.uid}`;
   const ref = doc(db, "users", user.uid);
-  const safeName = (user.displayName || user.email?.split("@")[0] || "کاربر ریمیکس").slice(0, 100);
+  const safeName = (
+    user.displayName ||
+    user.email?.split("@")[0] ||
+    "کاربر ریمیکس"
+  ).slice(0, 100);
   try {
     const snap = await getDoc(ref);
     if (!snap.exists()) {
@@ -66,7 +72,7 @@ export function useAuth(): AuthState {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
-        void upsertUserProfile(nextUser).catch((e) => {
+        void ensureUserProfile(nextUser).catch((e) => {
           console.warn("User profile sync skipped:", e);
         });
       }
@@ -80,16 +86,20 @@ export function useAuth(): AuthState {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       if (cred.user) {
-        await upsertUserProfile(cred.user);
+        await ensureUserProfile(cred.user);
       }
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || "";
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
         setAuthError(null);
       } else if (code === "auth/popup-blocked") {
-        setAuthError("مرورگر پنجره ورود را مسدود کرد. لطفاً اجازه باز شدن popup را فعال کنید.");
+        setAuthError(
+          "مرورگر پنجره ورود را مسدود کرد. لطفاً اجازه باز شدن popup را فعال کنید."
+        );
       } else if (code === "auth/unauthorized-domain") {
-        setAuthError("این دامنه هنوز در فهرست دامنه‌های مجاز Firebase Auth ثبت نشده است.");
+        setAuthError(
+          "این دامنه هنوز در فهرست دامنه‌های مجاز Firebase Auth ثبت نشده است."
+        );
       } else {
         setAuthError("ورود با حساب گوگل انجام نشد. لطفاً دوباره تلاش کنید.");
       }

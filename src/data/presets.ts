@@ -134,6 +134,40 @@ export const TRANSITION_PRESETS: Array<{ id: TransitionId; name: string; default
   { id: "film_burn", name: "سوختن فیلم", defaultDuration: 0.52 },
   { id: "liquid", name: "مایع موجی", defaultDuration: 0.6 },
   { id: "perspective", name: "چرخش پرسپکتیو", defaultDuration: 0.55 },
+  // 8 New CapCut / Reel-Style Transitions
+  { id: "blur_cross", name: "محو تاری (Blur Cross)", defaultDuration: 0.45 },
+  { id: "zoom_punch", name: "پانچ زوم سریع", defaultDuration: 0.32 },
+  { id: "rgb_warp", name: "وارپ رنگی RGB", defaultDuration: 0.42 },
+  { id: "flip_page", name: "برگ‌زدن سه‌بعدی", defaultDuration: 0.5 },
+  { id: "flash_cut", name: "کات فلش نئون", defaultDuration: 0.28 },
+  { id: "slide_up", name: "لغزش به بالا", defaultDuration: 0.4 },
+  { id: "slide_down", name: "لغزش به پایین", defaultDuration: 0.4 },
+  { id: "cinematic_dip", name: "فید سینمایی تیره", defaultDuration: 0.55 },
+  // 24 New Transitions from CapCut Screenshots
+  { id: "slash_reveal", name: "اسلش مورب (Slash Reveal)", defaultDuration: 0.36 },
+  { id: "dreamy_halo", name: "هاله رویایی (Dreamy Halo)", defaultDuration: 0.56 },
+  { id: "raindrops_tr", name: "قطرات باران (Raindrops)", defaultDuration: 0.58 },
+  { id: "ink_bloom", name: "شکوفه جوهر (Ink Bloom)", defaultDuration: 0.62 },
+  { id: "diamond_zoom", name: "زوم الماسی (Diamond Zoom)", defaultDuration: 0.44 },
+  { id: "retro_flicker", name: "فلیکر رترو (Retro Flicker)", defaultDuration: 0.42 },
+  { id: "black_flash", name: "فلش سیاه (Black Flash)", defaultDuration: 0.28 },
+  { id: "vintage_film_tr", name: "فیلم قدیمی خط‌دار (Vintage Film)", defaultDuration: 0.54 },
+  { id: "shake_tr", name: "لرزش ضربه‌ای (Shake)", defaultDuration: 0.34 },
+  { id: "snow_morph", name: "مورف برفی (Snow Morph)", defaultDuration: 0.56 },
+  { id: "damaged_tape", name: "نوار VHS خراب (Damaged Tape)", defaultDuration: 0.48 },
+  { id: "horizontal_open", name: "بازشدن افقی (Horizontal Open)", defaultDuration: 0.44 },
+  { id: "bokeh_fade", name: "محو بوکه طلایی (Bokeh Fade)", defaultDuration: 0.58 },
+  { id: "camera_focus", name: "فوکوس دوربین (Camera Focus)", defaultDuration: 0.46 },
+  { id: "sunset_glow", name: "تابش غروب (Sunset Glow)", defaultDuration: 0.54 },
+  { id: "smoke_unveil", name: "پرده‌برداری دود (Smoke Unveil)", defaultDuration: 0.6 },
+  { id: "neon_sweep", name: "جاروب نئون (Neon Sweep)", defaultDuration: 0.42 },
+  { id: "vertical_close", name: "بسته‌شدن عمودی (Vertical Close)", defaultDuration: 0.4 },
+  { id: "tv_on", name: "روشن‌شدن تلویزیون (TV On)", defaultDuration: 0.36 },
+  { id: "eclipse_expand", name: "بازشدن کسوف (Eclipse Expand)", defaultDuration: 0.52 },
+  { id: "vertical_blur", name: "تاری عمودی (Vertical Blur)", defaultDuration: 0.42 },
+  { id: "scan_flash", name: "اسکن فلش (Scan Flash)", defaultDuration: 0.34 },
+  { id: "fire_line", name: "خط آتش (Fire Line)", defaultDuration: 0.48 },
+  { id: "square_shrink", name: "جمع‌شدن مربعی (Square Shrink)", defaultDuration: 0.42 },
 ];
 
 export type SfxCategory =
@@ -143,6 +177,12 @@ export type SfxCategory =
   | "تأکید"
   | "سینمایی"
   | "فوتبال و گیم"
+  | "طبیعی و محیطی"
+  | "حیوانات"
+  | "ماشین"
+  | "تایپ"
+  | "گیم اور"
+  | "صحبت"
   | "سفارشی";
 
 export interface SfxPreset {
@@ -152,6 +192,46 @@ export interface SfxPreset {
   duration: number;
   note?: string;
 }
+
+export interface VirtualBackgroundPreset {
+  id: string;
+  name: string;
+  imageUrl: string;
+  tag: string;
+}
+
+export const VIRTUAL_BACKGROUNDS: VirtualBackgroundPreset[] = [
+  {
+    id: "gaming_studio",
+    name: "استودیوی گیمینگ RGB",
+    imageUrl: "/src/assets/images/bg_gaming_studio_1798460225475.jpg",
+    tag: "گیمینگ",
+  },
+  {
+    id: "podcast_desk",
+    name: "استودیوی پادکست چوبی",
+    imageUrl: "/src/assets/images/bg_podcast_desk_1798460225424.jpg",
+    tag: "پادکست",
+  },
+  {
+    id: "stadium_night",
+    name: "ورزشگاه فوتبال در شب",
+    imageUrl: "/src/assets/images/bg_stadium_night_1798460225239.jpg",
+    tag: "فوتبال",
+  },
+  {
+    id: "minimal_office",
+    name: "آتلیه مینیمال و روشن",
+    imageUrl: "/src/assets/images/bg_minimal_office_1798460226083.jpg",
+    tag: "ولاگ",
+  },
+  {
+    id: "cyber_city",
+    name: "بالکن شهر در شب",
+    imageUrl: "/src/assets/images/bg_cyber_city_1798460226900.jpg",
+    tag: "سینمایی",
+  },
+];
 
 export const SFX_PRESETS: SfxPreset[] = [
   { id: "whoosh", name: "ووش سریع", category: "ترنزیشن", duration: 0.45 },
@@ -181,6 +261,12 @@ export const SFX_PRESETS: SfxPreset[] = [
   { id: "whistle_ref", name: "سوت داور فوتبال", category: "فوتبال و گیم", duration: 0.65 },
   { id: "goal_horn", name: "بوق استادیوم (گل!)", category: "فوتبال و گیم", duration: 1.65 },
   { id: "countdown_beep", name: "شمارش معکوس ۳-۲-۱", category: "فوتبال و گیم", duration: 1.25 },
+  { id: "natural_applause", name: "تشویق طبیعی سالن", category: "طبیعی و محیطی", duration: 1.55, note: "صدای طبیعی‌تر لایه‌لایه" },
+  { id: "footsteps_gravel", name: "قدم روی سنگ‌ریزه", category: "طبیعی و محیطی", duration: 1.3 },
+  { id: "door_knock", name: "کوبیدن درِ چوبی", category: "طبیعی و محیطی", duration: 0.65 },
+  { id: "page_flip", name: "ورق‌زدن کاغذ و کتاب", category: "طبیعی و محیطی", duration: 0.35 },
+  { id: "camera_shutter_pro", name: "شاتر واقعی دوربین", category: "طبیعی و محیطی", duration: 0.18 },
+  { id: "wind_gust", name: "وزش طبیعی باد", category: "طبیعی و محیطی", duration: 1.65 },
   { id: "airhorn", name: "بوق ایرهورن میم", category: "هیجان", duration: 0.95 },
   { id: "glitch_sfx", name: "صدای گلیچ", category: "ترنزیشن", duration: 0.38 },
   { id: "camera_zoom", name: "زوم سریع دوربین", category: "ترنزیشن", duration: 0.34 },
@@ -190,8 +276,50 @@ export const SFX_PRESETS: SfxPreset[] = [
   { id: "censor_multi", name: "چند بوق سانسور پیاپی", category: "طنز", duration: 0.5 },
   { id: "applause", name: "تشویق حضار", category: "هیجان", duration: 1.6 },
   { id: "crowd_cheer", name: "هیجان و هورای ورزشگاه", category: "هیجان", duration: 2.0 },
-  { id: "typewriter", name: "کلیک تایپ", category: "ترنزیشن", duration: 0.3 },
+  { id: "typewriter", name: "کلیک تایپ", category: "تایپ", duration: 0.3 },
   { id: "rewind", name: "بازگشت زمان", category: "طنز", duration: 0.55 },
+  // 15 Uploaded Real MP3 Sound Effects
+  { id: "mp3_wow", name: "واااو! (WOW)", category: "هیجان", duration: 2.01, note: "MP3 اصلی" },
+  { id: "mp3_wasted", name: "WASTED (باخت سینمایی)", category: "گیم اور", duration: 4.46, note: "MP3 اصلی" },
+  { id: "mp3_suspence", name: "تعلیق و دلهره (Suspense)", category: "سینمایی", duration: 15.77, note: "MP3 اصلی" },
+  { id: "mp3_stomp_logo", name: "کوبش لوگو (Stomp Logo)", category: "تأکید", duration: 6.53, note: "MP3 اصلی" },
+  { id: "mp3_sneaky", name: "مخفی‌کاری و شیطنت (Sneaky)", category: "طنز", duration: 16.63, note: "MP3 اصلی" },
+  { id: "mp3_scream", name: "فریاد شوک و وحشت (Scream)", category: "طنز", duration: 3.03, note: "MP3 اصلی" },
+  { id: "mp3_sad_violin", name: "ویولن غمگین میم (Sad Violin)", category: "طنز", duration: 20.16, note: "MP3 اصلی" },
+  { id: "mp3_sad_piano", name: "پیانو غمگین و درام (Sad Piano)", category: "سینمایی", duration: 8.46, note: "MP3 اصلی" },
+  { id: "mp3_run", name: "فرار کن! (RUN)", category: "هیجان", duration: 8.42, note: "MP3 اصلی" },
+  { id: "mp3_party_time", name: "جشن و پارتی (Party Time)", category: "هیجان", duration: 13.61, note: "MP3 اصلی" },
+  { id: "mp3_investigation", name: "حالت کارآگاهی (Investigation)", category: "سینمایی", duration: 19.19, note: "MP3 اصلی" },
+  { id: "mp3_fun_play", name: "ریتم شاد و بازیگوش (Fun Play)", category: "طنز", duration: 9.18, note: "MP3 اصلی" },
+  { id: "mp3_fun_thinking", name: "فکر کردن خنده‌دار (Fun Thinking)", category: "طنز", duration: 13.97, note: "MP3 اصلی" },
+  { id: "mp3_fail", name: "باخت و فیل (Fail)", category: "گیم اور", duration: 4.46, note: "MP3 اصلی" },
+  { id: "mp3_crickets", name: "جیرجیرک سکوت معذب (Crickets)", category: "طبیعی و محیطی", duration: 8.32, note: "MP3 اصلی" },
+  // Animals
+  { id: "animal_cat_meow", name: "میو گربه", category: "حیوانات", duration: 0.65 },
+  { id: "animal_dog_bark", name: "پارس سگ", category: "حیوانات", duration: 0.52 },
+  { id: "animal_duck_quack", name: "کواک اردک (طنز)", category: "حیوانات", duration: 0.48 },
+  { id: "animal_bird_chirp", name: "جیک‌جیک پرنده", category: "حیوانات", duration: 0.65 },
+  // Cars & Vehicles
+  { id: "car_horn", name: "بوق ماشین (بیپ بیپ)", category: "ماشین", duration: 0.78 },
+  { id: "car_engine_rev", name: "گاز دادن موتور ماشین", category: "ماشین", duration: 1.4 },
+  { id: "car_tire_screech", name: "ترمز شدید لاستیک", category: "ماشین", duration: 0.94 },
+  // Typing
+  { id: "typing_mechanical", name: "تایپ کیبورد مکانیکی", category: "تایپ", duration: 0.92 },
+  { id: "typing_phone_tap", name: "تایپ لمسی گوشی", category: "تایپ", duration: 0.62 },
+  { id: "typing_fast_burst", name: "تایپ تند و پیوسته", category: "تایپ", duration: 0.85 },
+  // Lose / Game Over
+  { id: "gameover_classic", name: "گیم اور کلاسیک ۸بیتی", category: "گیم اور", duration: 1.25 },
+  { id: "gameover_powerdown", name: "خاموش‌شدن سیستم (Power Down)", category: "گیم اور", duration: 1.08 },
+  { id: "gameover_buzzer", name: "بوق خطای باخت مسابقه", category: "گیم اور", duration: 0.74 },
+  // Talking / Voice
+  { id: "voice_mumble_talk", name: "پچ‌پچ کارتونی صحبت کردن", category: "صحبت", duration: 0.75 },
+  { id: "voice_huh_question", name: "هان؟! (سؤالی کارتونی)", category: "صحبت", duration: 0.36 },
+  { id: "voice_radio_chatter", name: "مکالمه بی‌سیم / رادیو", category: "صحبت", duration: 0.88 },
+  // Weather & Extra FX
+  { id: "weather_rain_loop", name: "ریزش باران آرام", category: "طبیعی و محیطی", duration: 1.95 },
+  { id: "weather_thunder", name: "رعد و برق شدید", category: "طبیعی و محیطی", duration: 1.9 },
+  { id: "fx_firework_pop", name: "فشفشه و ترکیدن آتش‌بازی", category: "هیجان", duration: 1.08 },
+  { id: "sfx_cash_register", name: "صندوق پول (کا-چینگ!)", category: "تأکید", duration: 0.65 },
 ];
 
 export const ANIMATED_OVERLAY_PRESETS: Array<{
@@ -224,6 +352,14 @@ export const ANIMATED_OVERLAY_PRESETS: Array<{
   { id: "pulse_ring", name: "حلقه موجی", desc: "ضربه راداری روی مرکز تصویر", defaultColor: "#F59E0B", category: "اکشن", mobileCost: "سبک" },
   { id: "rec_badge", name: "نشان REC", desc: "نشانگر دوربین در حال ضبط", defaultColor: "#EF4444", category: "راهنما", mobileCost: "سبک" },
   { id: "matrix_rain", name: "باران دیجیتال", desc: "کدهای ریزان برای گیم و تک", defaultColor: "#34D399", category: "اکشن", mobileCost: "سبک" },
+  { id: "rain_fall", name: "ریزش باران", desc: "قطرات واقعی باران با شدت و سرعت قابل تنظیم", defaultColor: "#93C5FD", category: "محیطی", mobileCost: "سبک" },
+  { id: "snow_fall", name: "ریزش برف", desc: "دانه‌های لطیف برف با باد ملایم", defaultColor: "#F8FAFC", category: "محیطی", mobileCost: "سبک" },
+  { id: "crying_tears", name: "گریه و اشک", desc: "قطرات اشک طنز و دراماتیک روی تصویر", defaultColor: "#38BDF8", category: "طنز", mobileCost: "سبک" },
+  { id: "wind_gust_fx", name: "وزش باد و جریان هوا", desc: "خطوط تند باد و ذرات متحرک", defaultColor: "#CBD5E1", category: "محیطی", mobileCost: "سبک" },
+  { id: "fireworks_spark", name: "فشفشه و آتش‌بازی", desc: "جرقه و انفجارهای رنگارنگ جشن", defaultColor: "#FDE047", category: "اکشن", mobileCost: "متوسط" },
+  { id: "falling_leaves", name: "ریزش برگ پاییزی", desc: "برگ‌های نارنجی و طلایی معلق در هوا", defaultColor: "#F97316", category: "محیطی", mobileCost: "سبک" },
+  { id: "bubble_float", name: "حباب‌های شناور", desc: "حباب‌های شفاف و درخشان صعودی", defaultColor: "#A5F3FC", category: "محیطی", mobileCost: "سبک" },
+  { id: "star_twinkle", name: "درخشش ستاره‌ها", desc: "ستاره‌های چشمک‌زن رویایی", defaultColor: "#FEF08A", category: "محیطی", mobileCost: "سبک" },
 ];
 
 export const OVERLAY_ANIMATION_PRESETS: Array<{
@@ -245,6 +381,15 @@ export const OVERLAY_ANIMATION_PRESETS: Array<{
   { id: "word_by_word", label: "آشکارشدن کلمه‌به‌کلمه" },
   { id: "combo_epic", label: "ترکیبی حماسی (زوم + چرخش + پرش)" },
   { id: "fade", label: "محو نرم (Fade)" },
+  // 8 New Entrance & Exit Animations
+  { id: "blur_slide", label: "اسلاید محو (Blur Slide)" },
+  { id: "elastic_pop", label: "پاپ کشسان (Elastic Pop)" },
+  { id: "whip_zoom", label: "ویپ زوم سریع (Whip Zoom)" },
+  { id: "glitch_flash", label: "گلیچ و فلش (Glitch Flash)" },
+  { id: "flip_3d", label: "چرخش کارتی سه‌بعدی (Flip 3D)" },
+  { id: "vapor_fade", label: "بخار محو (Vapor Fade)" },
+  { id: "drop_bounce", label: "سقوط فنری (Drop Bounce)" },
+  { id: "cinematic_push", label: "پوش سینمایی (Cinematic Push)" },
 ];
 
 export interface MemePreset {
@@ -278,81 +423,81 @@ export interface MemePreset {
 }
 
 export const MEME_PRESETS: MemePreset[] = [
-  // New Iranian Funny Photo & GIF-style Memes
+  // Iranian Viral Social Media Memes
   {
     id: "ir_tea_drama",
-    name: "چای بریز داستان داره",
+    name: "چای پرید تو گلوم!",
     kind: "image",
     group: "ir_meme",
-    imageUrl: "/src/assets/images/meme_ir_tea_drama_1798455585032.jpg",
-    defaultCaption: "چای بریز که داستان شروع شد!",
-    suggestedSfx: "dramatic_hit",
-    tags: ["ایرانی", "چای", "شوک", "خنده", "گیف"],
+    imageUrl: "/src/assets/images/viral_ir_tea_drama_1798461691745.jpg",
+    defaultCaption: "وسط چایی یهو اینو شنیدم!",
+    suggestedSfx: "record_scratch",
+    tags: ["ایرانی", "وایرال", "چای", "شوک", "خنده", "اینستا"],
     animated: true,
     gifEffect: "zoom_loop",
   },
   {
     id: "ir_tahdig_king",
-    name: "پادشاه تهدیگ",
+    name: "سلطان ته‌دیگ!",
     kind: "image",
     group: "ir_meme",
-    imageUrl: "/src/assets/images/meme_ir_tahdig_king_1798455585520.jpg",
-    defaultCaption: "تهدیگ مال منه!",
-    suggestedSfx: "applause",
-    tags: ["ایرانی", "تهدیگ", "برد", "خنده", "گیف"],
+    imageUrl: "/src/assets/images/viral_ir_tahdig_king_1798461692392.jpg",
+    defaultCaption: "وقتی کل ته‌دیگ مال خودته!",
+    suggestedSfx: "victory_fanfare",
+    tags: ["ایرانی", "وایرال", "ته‌دیگ", "غذا", "خنده", "طنز"],
     animated: true,
     gifEffect: "bounce",
   },
   {
     id: "ir_taxi_math",
-    name: "حساب‌کتابم قاطی شد",
+    name: "مغزم ارور داد!",
     kind: "image",
     group: "ir_meme",
-    imageUrl: "/src/assets/images/meme_ir_taxi_math_1798455585704.jpg",
-    defaultCaption: "مغزم حساب‌کتابش ریخت!",
+    imageUrl: "/src/assets/images/viral_ir_math_error_1798461693650.jpg",
+    defaultCaption: "حساب و کتابش درنمیاد داداش!",
     suggestedSfx: "glitch_sfx",
-    tags: ["ایرانی", "گیج", "محاسبه", "طنز", "گیف"],
+    tags: ["ایرانی", "وایرال", "ریاضی", "گیج", "خنده", "طنز"],
     animated: true,
     gifEffect: "wobble",
   },
 
-  // New Foreign Viral Photo & GIF-style Memes
+  // Global Viral Social Media Memes
   {
     id: "en_this_is_fine",
     name: "This Is Fine",
     kind: "image",
     group: "en_meme",
     dir: "ltr",
-    imageUrl: "/src/assets/images/meme_en_this_is_fine_1798455586004.jpg",
-    defaultCaption: "همه‌چی آرومه!",
+    imageUrl: "/src/assets/images/viral_this_is_fine_1798461674999.jpg",
+    defaultCaption: "همه‌چی تحت کنترله...!",
     suggestedSfx: "badumtss",
-    tags: ["خارجی", "وایرال", "fine", "آتش", "گیف"],
+    tags: ["خارجی", "وایرال", "this is fine", "آتیش", "شوک", "گیف"],
     animated: true,
-    gifEffect: "shake",
+    gifEffect: "zoom_loop",
   },
   {
     id: "en_skeleton_wait",
-    name: "Waiting Forever",
+    name: "Still Waiting",
     kind: "image",
     group: "en_meme",
     dir: "ltr",
-    imageUrl: "/src/assets/images/meme_en_skeleton_wait_1798455586930.jpg",
-    defaultCaption: "منتظر پارت بعدی...",
+    imageUrl: "/src/assets/images/viral_waiting_skeleton_1798461674076.jpg",
+    defaultCaption: "هنوز منتظرم...!",
     suggestedSfx: "sad_trombone",
-    tags: ["خارجی", "اسکلت", "گیمر", "انتظار", "گیف"],
+    tags: ["خارجی", "وایرال", "اسکلت", "انتظار", "خنده", "گیف"],
     animated: true,
     gifEffect: "wobble",
   },
   {
     id: "en_sigma_hero",
-    name: "Sigma Mode",
+    name: "Sigma / Chad Mode",
     kind: "image",
     group: "en_meme",
     dir: "ltr",
-    imageUrl: "/src/assets/images/meme_en_sigma_hero_1798455587473.jpg",
-    defaultCaption: "سیگما مود فعال!",
+    imageUrl: "/src/assets/images/viral_sigma_gigachad_1798461672681.jpg",
+    defaultCaption: "آروم و حرفه‌ای...",
     suggestedSfx: "bass_drop",
-    tags: ["خارجی", "سیگما", "گربه", "باحال", "گیف"],
+    tags: ["خارجی", "وایرال", "سیگما", "chad", "گنگ", "گیف"],
     animated: true,
     gifEffect: "zoom_loop",
   },
@@ -1148,11 +1293,21 @@ export const FONT_FAMILY_PRESETS: Array<{
   cssFamily: string;
   lang: "fa" | "en";
 }> = [
-  { id: "vazirmatn", label: "وزیرمتن (استاندارد)", cssFamily: '"Vazirmatn", sans-serif', lang: "fa" },
-  { id: "lalezar", label: "لاله‌زار (تیتر طنز و یوتیوب)", cssFamily: '"Lalezar", "Vazirmatn", sans-serif', lang: "fa" },
-  { id: "readex", label: "ریدکس پرو (مدرن)", cssFamily: '"Readex Pro", "Vazirmatn", sans-serif', lang: "fa" },
-  { id: "amiri", label: "امیری (کلاسیک/سینمایی)", cssFamily: '"Amiri", serif', lang: "fa" },
-  { id: "nastaliq", label: "نستعلیق (شعر و عنوان)", cssFamily: '"Noto Nastaliq Urdu", "Amiri", serif', lang: "fa" },
+  { id: "vazirmatn", label: "وزیرمتن (محلی TTF)", cssFamily: '"Vazirmatn", sans-serif', lang: "fa" },
+  { id: "lalezar", label: "لاله‌زار (تیتر یوتیوب TTF)", cssFamily: '"Lalezar", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "sahel", label: "ساحل (محبوب و خوانا TTF)", cssFamily: '"Sahel", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "samim", label: "صمیم (نرم و دوستانه TTF)", cssFamily: '"Samim", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "shabnam", label: "شبنم (شیک و مینیمال TTF)", cssFamily: '"Shabnam", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "parastoo", label: "پرستو (رسمی و تمیز TTF)", cssFamily: '"Parastoo", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "tanha", label: "تنها (مدرن و متمایز TTF)", cssFamily: '"Tanha", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "baloo_fa", label: "بالو فارسی (گرد و طنز TTF)", cssFamily: '"Baloo Bhaijaan 2", "Lalezar", sans-serif', lang: "fa" },
+  { id: "changa", label: "چانگا (گیمینگ و اسپرت TTF)", cssFamily: '"Changa", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "mada", label: "مدا (مکمل مدرن TTF)", cssFamily: '"Mada", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "markazi", label: "مرکزی تکست (تیتر خبری TTF)", cssFamily: '"Markazi Text", "Amiri", serif', lang: "fa" },
+  { id: "readex", label: "ریدکس پرو (مدرن TTF)", cssFamily: '"Readex Pro", "Vazirmatn", sans-serif', lang: "fa" },
+  { id: "amiri", label: "امیری (کلاسیک/سینمایی TTF)", cssFamily: '"Amiri", serif', lang: "fa" },
+  { id: "nastaliq", label: "نستعلیق (شعر و عنوان TTF)", cssFamily: '"Noto Nastaliq Urdu", "Amiri", serif', lang: "fa" },
+  { id: "vazircode", label: "وزیر کد (تک/گیم TTF)", cssFamily: '"Vazir Code", "JetBrains Mono", monospace', lang: "fa" },
   { id: "anton", label: "Anton (پانچ انگلیسی)", cssFamily: '"Anton", Impact, sans-serif', lang: "en" },
   { id: "bebas", label: "Bebas Neue (سینمایی)", cssFamily: '"Bebas Neue", sans-serif', lang: "en" },
   { id: "oswald", label: "Oswald (تیتر ورزشی)", cssFamily: '"Oswald", sans-serif', lang: "en" },

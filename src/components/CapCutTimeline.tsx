@@ -28,6 +28,8 @@ import {
   EFFECT_PRESETS,
   FILTER_PRESETS,
   MEME_PRESETS,
+  OVERLAY_ANIMATION_PRESETS,
+  SFX_PRESETS,
   TRANSITION_PRESETS,
 } from "../data/presets";
 import type {
@@ -39,6 +41,7 @@ import type {
   FilterId,
   FxLayerClip,
   MemeEvent,
+  OverlayAnimationId,
   OverlayVideoClip,
   SelectionTarget,
   SfxEvent,
@@ -49,6 +52,11 @@ import type {
   TransitionId,
   VideoSegment,
 } from "../types/editor";
+import {
+  computeCenteredCropForAspect,
+  CROP_RATIO_PRESETS,
+  type CropRatioId,
+} from "../utils/cropPresets";
 import {
   DEFAULT_TRACK_IDS,
   ensureTracks,
@@ -100,6 +108,7 @@ export interface CapCutTimelineProps {
   ) => void;
   onAddAudioTrackFile: () => void;
   onAddBrollClip: () => void;
+  onAddChromaOverlay?: () => void;
   onAddAnimatedOverlay: (kind: AnimatedOverlayKind) => void;
   onAddFxClip: (effect: EffectId) => void;
   onAddTransitionClip: (transition: TransitionId) => void;
@@ -130,6 +139,15 @@ type DragState =
       origEnd: number;
     }
   | {
+      type: "sfx";
+      id: string;
+      mode: "sfx-move" | "sfx-resize";
+      originClientX: number;
+      origTime: number;
+      origScale: number;
+      baseDuration: number;
+    }
+  | {
       type: "segment";
       id: string;
       mode: "seg-trim-start" | "seg-trim-end";
@@ -147,6 +165,7 @@ type HeightDragState = {
 };
 
 const TRACK_HEIGHTS_STORAGE_KEY = "tadvingar_track_heights_v1";
+const TRACK_HEADER_WIDTH_KEY = "tadvingar_track_header_w_v1";
 
 const ANIM_OVERLAY_OPTIONS = ANIMATED_OVERLAY_PRESETS.map((p) => ({
   id: p.id,
@@ -189,6 +208,7 @@ export function CapCutTimeline({
   onMoveClip,
   onAddAudioTrackFile,
   onAddBrollClip,
+  onAddChromaOverlay,
   onAddAnimatedOverlay,
   onAddFxClip,
   onAddTransitionClip,
@@ -208,14 +228,27 @@ export function CapCutTimeline({
   noiseReduction = 0,
   onNoiseReductionChange,
 }: CapCutTimelineProps) {
+  const verticalScrollRef = useRef<HTMLDivElement>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const trackContainerRef = useRef<HTMLDivElement>(null);
   const laneRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const isDraggingPlayhead = useRef(false);
   const dragRef = useRef<DragState | null>(null);
   const heightDragRef = useRef<HeightDragState | null>(null);
+  const headerWidthDragRef = useRef<{ originClientX: number; origWidth: number } | null>(null);
   const [showAllTracks, setShowAllTracks] = useState(false);
   const [showNoisePanel, setShowNoisePanel] = useState(false);
+  const [justAddedId, setJustAddedId] = useState<string | null>(null);
+  const justAddedTimerRef = useRef<number | null>(null);
+  const [headerWidth, setHeaderWidth] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem(TRACK_HEADER_WIDTH_KEY));
+      if (Number.isFinite(raw) && raw >= 92 && raw <= 180) return raw;
+    } catch {
+      // ignore storage errors
+    }
+    return typeof window !== "undefined" && window.innerWidth < 640 ? 98 : 118;
+  });
   const [trackHeights, setTrackHeights] = useState<Record<string, number>>(() => {
     try {
       const raw = localStorage.getItem(TRACK_HEIGHTS_STORAGE_KEY);
@@ -237,11 +270,47 @@ export function CapCutTimeline({
     }
   }, [trackHeights]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRACK_HEADER_WIDTH_KEY, String(headerWidth));
+    } catch {
+      // ignore
+    }
+  }, [headerWidth]);
+
+  const beginHeaderWidthDrag = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    headerWidthDragRef.current = { originClientX: e.clientX, origWidth: headerWidth };
+  };
+
+  const handleHeaderWidthDragMove = (e: React.PointerEvent) => {
+    const hd = headerWidthDragRef.current;
+    if (!hd) return;
+    // In RTL, headers sit on the RIGHT side, so dragging LEFT widens them
+    const deltaX = hd.originClientX - e.clientX;
+    setHeaderWidth(Math.round(Math.max(70, Math.min(180, hd.origWidth + deltaX))));
+  };
+
+  const endHeaderWidthDrag = (e: React.PointerEvent) => {
+    if (!headerWidthDragRef.current) return;
+    headerWidthDragRef.current = null;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
   const getTrackHeight = (key: string): number => {
     if (key === "video") {
       return Math.max(40, Math.min(118, trackHeights.video ?? 56));
     }
-    return Math.max(26, Math.min(78, trackHeights[key] ?? trackHeights.__subDefault ?? 36));
+    return Math.max(32, Math.min(78, trackHeights[key] ?? trackHeights.__subDefault ?? 38));
   };
 
   const cycleSubTrackHeightPreset = () => {
@@ -337,29 +406,49 @@ export function CapCutTimeline({
       segment: "video",
     };
     const laneKey = kindMap[selection.type];
-    requestAnimationFrame(() => {
-      if (laneKey && laneRefs.current[laneKey]) {
-        laneRefs.current[laneKey]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      }
-      const scrollEl = scrollAreaRef.current;
-      if (!scrollEl) return;
-      let focusTime: number | null = null;
-      if (selection.type === "audio") focusTime = audioClips.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "broll") focusTime = brollClips.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "overlay") focusTime = animatedOverlays.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "fx") focusTime = fxClips.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "transition") focusTime = transitionClips.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "meme") focusTime = memeEvents.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "text") focusTime = textOverlays.find((c) => c.id === selection.id)?.start ?? null;
-      else if (selection.type === "sfx") focusTime = sfxEvents.find((c) => c.id === selection.id)?.time ?? null;
+    setJustAddedId(selection.id);
+    if (justAddedTimerRef.current !== null) {
+      window.clearTimeout(justAddedTimerRef.current);
+    }
+    justAddedTimerRef.current = window.setTimeout(() => {
+      setJustAddedId(null);
+      justAddedTimerRef.current = null;
+    }, 2400);
 
-      if (focusTime !== null) {
-        const targetX = (focusTime / safeDuration) * totalWidth;
-        const viewW = scrollEl.clientWidth;
-        if (targetX < scrollEl.scrollLeft + 24 || targetX > scrollEl.scrollLeft + viewW - 88) {
-          scrollEl.scrollTo({ left: Math.max(0, targetX - viewW * 0.35), behavior: "smooth" });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const scrollEl = scrollAreaRef.current;
+        const vScrollEl = verticalScrollRef.current;
+        const laneEl = laneKey ? laneRefs.current[laneKey] : null;
+        if (scrollEl && scrollEl.scrollTop !== 0) {
+          scrollEl.scrollTop = 0;
         }
-      }
+        if (vScrollEl && laneEl) {
+          const vRect = vScrollEl.getBoundingClientRect();
+          const lRect = laneEl.getBoundingClientRect();
+          const deltaTop = lRect.top - vRect.top + lRect.height / 2 - vRect.height / 2;
+          const targetTop = Math.max(0, vScrollEl.scrollTop + deltaTop);
+          vScrollEl.scrollTo({ top: targetTop, behavior: "smooth" });
+        }
+        if (!scrollEl) return;
+        let focusTime: number | null = null;
+        if (selection.type === "audio") focusTime = audioClips.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "broll") focusTime = brollClips.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "overlay") focusTime = animatedOverlays.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "fx") focusTime = fxClips.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "transition") focusTime = transitionClips.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "meme") focusTime = memeEvents.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "text") focusTime = textOverlays.find((c) => c.id === selection.id)?.start ?? null;
+        else if (selection.type === "sfx") focusTime = sfxEvents.find((c) => c.id === selection.id)?.time ?? null;
+
+        if (focusTime !== null) {
+          const targetX = (focusTime / safeDuration) * totalWidth;
+          const viewW = scrollEl.clientWidth;
+          if (targetX < scrollEl.scrollLeft + 24 || targetX > scrollEl.scrollLeft + viewW - 180) {
+            scrollEl.scrollTo({ left: Math.max(0, targetX - viewW * 0.35), behavior: "smooth" });
+          }
+        }
+      });
     });
   }, [
     audioClips,
@@ -374,6 +463,14 @@ export function CapCutTimeline({
     safeDuration,
     totalWidth,
   ]);
+
+  useEffect(() => {
+    return () => {
+      if (justAddedTimerRef.current !== null) {
+        window.clearTimeout(justAddedTimerRef.current);
+      }
+    };
+  }, []);
 
   const { majorTicks, minorTicks } = useMemo(() => {
     const majorStep =
@@ -526,7 +623,7 @@ export function CapCutTimeline({
   const beginClipDrag = (
     e: React.PointerEvent,
     trackId: string,
-    type: Exclude<DragState["type"], "segment">,
+    type: Exclude<DragState["type"], "segment" | "sfx">,
     id: string,
     mode: "move" | "trim-start" | "trim-end",
     start: number,
@@ -548,6 +645,34 @@ export function CapCutTimeline({
       origEnd: end,
     };
     onSelect({ type, id });
+  };
+
+  const beginSfxDrag = (
+    e: React.PointerEvent,
+    trackId: string,
+    id: string,
+    mode: "sfx-move" | "sfx-resize",
+    origTime: number,
+    origScale: number,
+    baseDuration: number
+  ) => {
+    if (isTrackLocked(tracks, trackId) || !onUpdateSfxEvent) return;
+    e.stopPropagation();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    dragRef.current = {
+      type: "sfx",
+      id,
+      mode,
+      originClientX: e.clientX,
+      origTime,
+      origScale,
+      baseDuration,
+    };
+    onSelect({ type: "sfx", id });
   };
 
   const beginSegmentTrim = (
@@ -593,6 +718,22 @@ export function CapCutTimeline({
           Math.max(drag.origStart + 0.4, Math.min(safeDuration, drag.origEnd + dt)).toFixed(2)
         );
         onUpdateSegment(drag.id, { end: nextEnd });
+      }
+      return;
+    }
+    if (drag.type === "sfx") {
+      if (!onUpdateSfxEvent) return;
+      if (drag.mode === "sfx-move") {
+        const nextTime = Number(
+          Math.max(0, Math.min(Math.max(0, safeDuration - 0.1), drag.origTime + dt)).toFixed(2)
+        );
+        onUpdateSfxEvent(drag.id, { time: nextTime });
+      } else {
+        const base = Math.max(0.15, drag.baseDuration);
+        const nextScale = Number(
+          Math.max(0.45, Math.min(2.2, (drag.origScale * base + dt) / base)).toFixed(2)
+        );
+        onUpdateSfxEvent(drag.id, { durationScale: nextScale });
       }
       return;
     }
@@ -657,17 +798,19 @@ export function CapCutTimeline({
   const renderRangeClip = (opts: {
     key: string;
     track: TimelineTrackConfig;
-    type: Exclude<DragState["type"], "segment">;
+    type: Exclude<DragState["type"], "segment" | "sfx">;
     id: string;
     start: number;
     end: number;
     label: string;
     bgClass: string;
   }) => {
-    const rawLeftPct = Math.max(0, Math.min(98, (opts.start / safeDuration) * 100));
-    const widthPct = Math.max(2.2, Math.min(100 - rawLeftPct, ((opts.end - opts.start) / safeDuration) * 100));
+    const rawLeftPct = Math.max(0, Math.min(96, (opts.start / safeDuration) * 100));
+    const widthPct = Math.max(2.4, Math.min(100 - rawLeftPct, ((opts.end - opts.start) / safeDuration) * 100));
     const isSelected = selection?.type === opts.type && selection.id === opts.id;
+    const isFresh = justAddedId === opts.id;
     const locked = opts.track.locked;
+    const durText = `${Math.max(0.1, opts.end - opts.start).toFixed(1)}s`;
 
     return (
       <div
@@ -675,6 +818,8 @@ export function CapCutTimeline({
         role="button"
         tabIndex={0}
         dir="rtl"
+        data-testid={`timeline-clip-${opts.type}-${opts.id}`}
+        data-clip-type={opts.type}
         aria-label={opts.label}
         onClick={(e) => {
           e.stopPropagation();
@@ -685,45 +830,63 @@ export function CapCutTimeline({
         }
         onPointerMove={handleClipDragMove}
         onPointerUp={endClipDrag}
+        onPointerCancel={endClipDrag}
         style={{
           left: `${rawLeftPct}%`,
           width: `${widthPct}%`,
-          minWidth: "46px",
+          minWidth: "68px",
         }}
-        className={`absolute top-[3px] bottom-[3px] rounded-md px-2 text-[10px] font-medium flex items-center overflow-hidden select-none touch-none transition-shadow ${
+        className={`absolute top-[3px] bottom-[3px] rounded-md px-3.5 text-[10px] font-medium flex items-center justify-between gap-1 overflow-hidden select-none touch-none transition-shadow ${
           locked ? "cursor-not-allowed opacity-60" : "cursor-grab active:cursor-grabbing"
         } ${opts.bgClass} ${
-          isSelected
+          isFresh
+            ? "ring-2 ring-amber-300 text-white z-30 shadow-[0_0_16px_rgba(251,191,36,0.75)]"
+            : isSelected
             ? "ring-2 ring-white text-white z-20 shadow-md"
-            : "hover:ring-1 hover:ring-white/40 z-10"
+            : "hover:ring-1 hover:ring-white/50 z-10"
         }`}
       >
         {!locked && (
           <span
+            data-testid={`trim-start-${opts.type}-${opts.id}`}
             onPointerDown={(e) =>
               beginClipDrag(e, opts.track.id, opts.type, opts.id, "trim-start", opts.start, opts.end)
             }
             onPointerMove={handleClipDragMove}
             onPointerUp={endClipDrag}
-            title="تغییر شروع"
-            className={`absolute left-0 top-0 bottom-0 w-2 rounded-l cursor-ew-resize touch-none ${
-              isSelected ? "bg-white" : "bg-white/0 hover:bg-white/50"
+            onPointerCancel={endClipDrag}
+            title="کشیدن برای تغییر شروع"
+            className={`absolute left-0 top-0 bottom-0 w-3 rounded-l flex items-center justify-center cursor-ew-resize touch-none z-20 transition-colors ${
+              isSelected ? "bg-white" : "bg-white/25 hover:bg-white/70"
             }`}
-          />
+          >
+            <span className={`w-[2px] h-3 rounded-full ${isSelected ? "bg-slate-700" : "bg-white/80"}`} />
+          </span>
         )}
         <span className="truncate leading-none px-0.5">{opts.label}</span>
+        <span
+          className={`font-mono-num text-[9px] text-white/75 shrink-0 ${
+            isSelected || widthPct >= 8 ? "hidden sm:inline" : "hidden"
+          }`}
+        >
+          {durText}
+        </span>
         {!locked && (
           <span
+            data-testid={`trim-end-${opts.type}-${opts.id}`}
             onPointerDown={(e) =>
               beginClipDrag(e, opts.track.id, opts.type, opts.id, "trim-end", opts.start, opts.end)
             }
             onPointerMove={handleClipDragMove}
             onPointerUp={endClipDrag}
-            title="تغییر پایان"
-            className={`absolute right-0 top-0 bottom-0 w-2 rounded-r cursor-ew-resize touch-none ${
-              isSelected ? "bg-white" : "bg-white/0 hover:bg-white/50"
+            onPointerCancel={endClipDrag}
+            title="کشیدن برای تغییر پایان"
+            className={`absolute right-0 top-0 bottom-0 w-3 rounded-r flex items-center justify-center cursor-ew-resize touch-none z-20 transition-colors ${
+              isSelected ? "bg-white" : "bg-white/25 hover:bg-white/70"
             }`}
-          />
+          >
+            <span className={`w-[2px] h-3 rounded-full ${isSelected ? "bg-slate-700" : "bg-white/80"}`} />
+          </span>
         )}
       </div>
     );
@@ -807,10 +970,21 @@ export function CapCutTimeline({
           <button
             type="button"
             onClick={onAddAudioTrackFile}
+            title="آپلود فایل صوتی یا موسیقی"
             className="hidden sm:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
           >
             <Music2 className="w-3 h-3 text-emerald-400" />
-            صدا
+            موسیقی
+          </button>
+          <button
+            type="button"
+            data-testid="timeline-quick-add-sfx"
+            onClick={onAddQuickSfx}
+            title="افزودن افکت صوتی قابل جابه‌جایی و تغییر مدت"
+            className="hidden sm:inline-flex items-center gap-1 h-6.5 px-1.5 text-[11px] text-slate-300 hover:text-white hover:bg-white/[0.07] rounded-md cursor-pointer whitespace-nowrap"
+          >
+            <Volume2 className="w-3 h-3 text-blue-400" />
+            افکت صدا
           </button>
           <button
             type="button"
@@ -844,6 +1018,18 @@ export function CapCutTimeline({
             <Film className="w-3 h-3 text-blue-400" />
             B-roll
           </button>
+          {onAddChromaOverlay && (
+            <button
+              type="button"
+              data-testid="timeline-quick-add-chroma"
+              onClick={onAddChromaOverlay}
+              title="افزودن ویدیو یا تصویر با پرده سبز (کروماکی)"
+              className="hidden md:inline-flex items-center gap-1 h-6.5 px-2 text-[11px] font-semibold text-emerald-300 hover:text-emerald-100 bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-400/25 rounded-md cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3 h-3" />
+              پرده سبز
+            </button>
+          )}
 
           {removedSec > 0.05 && (
             <button
@@ -1113,6 +1299,30 @@ export function CapCutTimeline({
                   className="w-14 px-1 py-0.5 bg-[#090B0E] border border-white/10 rounded font-mono-num text-white"
                 />
               </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                ورود:
+                <select
+                  value={selectedText.animIn || "pop"}
+                  onChange={(e) => onUpdateTextOverlay(selectedText.id, { animIn: e.target.value as OverlayAnimationId })}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {OVERLAY_ANIMATION_PRESETS.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                خروج:
+                <select
+                  value={selectedText.animOut || "fade"}
+                  onChange={(e) => onUpdateTextOverlay(selectedText.id, { animOut: e.target.value as OverlayAnimationId })}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {OVERLAY_ANIMATION_PRESETS.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
+              </label>
             </>
           )}
 
@@ -1123,19 +1333,49 @@ export function CapCutTimeline({
                 value={selectedMeme.caption ?? ""}
                 onChange={(e) => onUpdateMemeEvent(selectedMeme.id, { caption: e.target.value })}
                 placeholder="زیرنویس میم"
-                className="w-32 px-2 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white"
+                className="w-28 px-2 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white"
               />
-              <label className="inline-flex items-center gap-1 text-slate-400">
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
                 اندازه:
                 <input
                   type="range"
                   min={0.18}
-                  max={0.65}
-                  step={0.02}
-                  value={selectedMeme.scale ?? 0.34}
+                  max={1.4}
+                  step={0.04}
+                  value={selectedMeme.scale ?? 0.9}
                   onChange={(e) => onUpdateMemeEvent(selectedMeme.id, { scale: Number(e.target.value) })}
-                  className="w-16 studio-slider"
+                  className="w-14 studio-slider"
                 />
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                کادر:
+                <select
+                  value={selectedMeme.cropAspect || "free"}
+                  onChange={(e) => {
+                    const id = e.target.value as CropRatioId;
+                    onUpdateMemeEvent(selectedMeme.id, {
+                      cropAspect: id,
+                      crop: computeCenteredCropForAspect(16, 9, id),
+                    });
+                  }}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {CROP_RATIO_PRESETS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                خروج:
+                <select
+                  value={selectedMeme.animOut || "fade"}
+                  onChange={(e) => onUpdateMemeEvent(selectedMeme.id, { animOut: e.target.value as OverlayAnimationId })}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {OVERLAY_ANIMATION_PRESETS.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
               </label>
             </>
           )}
@@ -1167,8 +1407,71 @@ export function CapCutTimeline({
 
           {selectedBroll && (
             <>
-              <span className="text-sky-300 font-medium truncate max-w-[140px]">{selectedBroll.name}</span>
-              <label className="inline-flex items-center gap-1 text-slate-400">
+              <span className="text-sky-300 font-medium truncate max-w-[120px]">{selectedBroll.name}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateBrollClip(selectedBroll.id, {
+                    chromaKey: {
+                      colorHex: selectedBroll.chromaKey?.colorHex || "#00ff00",
+                      similarity: selectedBroll.chromaKey?.similarity ?? 0.3,
+                      smoothness: selectedBroll.chromaKey?.smoothness ?? 0.12,
+                      spillSuppress: true,
+                      enabled: !selectedBroll.chromaKey?.enabled,
+                    },
+                  })
+                }
+                className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer shrink-0 ${
+                  selectedBroll.chromaKey?.enabled
+                    ? "bg-emerald-500/30 text-emerald-200 border border-emerald-400/50"
+                    : "bg-white/[0.07] text-slate-300 hover:bg-white/[0.14]"
+                }`}
+              >
+                پرده سبز {selectedBroll.chromaKey?.enabled ? "فعال" : "خاموش"}
+              </button>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                کادر:
+                <select
+                  value={selectedBroll.cropAspect || "free"}
+                  onChange={(e) => {
+                    const id = e.target.value as CropRatioId;
+                    onUpdateBrollClip(selectedBroll.id, {
+                      cropAspect: id,
+                      crop: computeCenteredCropForAspect(16, 9, id),
+                    });
+                  }}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {CROP_RATIO_PRESETS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                ورود:
+                <select
+                  value={selectedBroll.animIn || "none"}
+                  onChange={(e) => onUpdateBrollClip(selectedBroll.id, { animIn: e.target.value as OverlayAnimationId })}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {OVERLAY_ANIMATION_PRESETS.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
+                خروج:
+                <select
+                  value={selectedBroll.animOut || "none"}
+                  onChange={(e) => onUpdateBrollClip(selectedBroll.id, { animOut: e.target.value as OverlayAnimationId })}
+                  className="px-1.5 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white text-[10px]"
+                >
+                  {OVERLAY_ANIMATION_PRESETS.map((a) => (
+                    <option key={a.id} value={a.id}>{a.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-400 shrink-0">
                 شفافیت:
                 <input
                   type="range"
@@ -1177,7 +1480,7 @@ export function CapCutTimeline({
                   step={0.05}
                   value={selectedBroll.opacity}
                   onChange={(e) => onUpdateBrollClip(selectedBroll.id, { opacity: Number(e.target.value) })}
-                  className="w-16 studio-slider"
+                  className="w-14 studio-slider"
                 />
               </label>
             </>
@@ -1254,10 +1557,10 @@ export function CapCutTimeline({
                 type="text"
                 value={selectedSfx.label}
                 onChange={(e) => onUpdateSfxEvent(selectedSfx.id, { label: e.target.value })}
-                className="w-28 px-2 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white"
+                className="w-24 px-2 py-0.5 bg-[#090B0E] border border-white/10 rounded text-white"
               />
               <label className="inline-flex items-center gap-1 text-slate-400">
-                زمان:
+                شروع:
                 <input
                   type="number"
                   step={0.1}
@@ -1269,18 +1572,63 @@ export function CapCutTimeline({
                       time: Math.max(0, Math.min(safeDuration, Number(e.target.value) || 0)),
                     })
                   }
-                  className="w-14 px-1 py-0.5 bg-[#090B0E] border border-white/10 rounded font-mono-num text-white"
+                  className="w-12 px-1 py-0.5 bg-[#090B0E] border border-white/10 rounded font-mono-num text-white"
                 />
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-300">
+                صدا:
+                <input
+                  type="range"
+                  min={0.1}
+                  max={1.2}
+                  step={0.05}
+                  value={selectedSfx.volume ?? 0.8}
+                  onChange={(e) =>
+                    onUpdateSfxEvent(selectedSfx.id, { volume: Number(e.target.value) })
+                  }
+                  data-testid="sfx-volume-slider"
+                  aria-label="صدای افکت صوتی"
+                  className="w-16 studio-slider"
+                />
+                <span className="font-mono-num text-[10px] w-7 text-left text-sky-300">
+                  {Math.round((selectedSfx.volume ?? 0.8) * 100)}%
+                </span>
+              </label>
+              <label className="inline-flex items-center gap-1 text-slate-300">
+                مدت:
+                <input
+                  type="range"
+                  min={0.45}
+                  max={2.2}
+                  step={0.05}
+                  value={selectedSfx.durationScale ?? 1}
+                  onChange={(e) =>
+                    onUpdateSfxEvent(selectedSfx.id, { durationScale: Number(e.target.value) })
+                  }
+                  data-testid="sfx-duration-slider"
+                  aria-label="مدت زمان افکت صوتی"
+                  className="w-16 studio-slider"
+                />
+                <span className="font-mono-num text-[10px] w-8 text-left text-amber-300">
+                  {(selectedSfx.durationScale ?? 1).toFixed(2)}x
+                </span>
               </label>
             </>
           )}
 
           <div className="flex items-center gap-1 mr-auto">
-            {selection && selection.type !== "segment" && selection.type !== "sfx" && (
+            {selection && selection.type !== "segment" && (
               <>
                 <button
                   type="button"
                   onClick={() => {
+                    if (selection.type === "sfx") {
+                      if (!selectedSfx || !onUpdateSfxEvent) return;
+                      onUpdateSfxEvent(selectedSfx.id, {
+                        time: Number(Math.max(0, selectedSfx.time - 0.5).toFixed(2)),
+                      });
+                      return;
+                    }
                     const item = selectedAudio
                       ? { start: selectedAudio.start, end: selectedAudio.start + selectedAudio.duration }
                       : selectedBroll || selectedOverlay || selectedFx || selectedTrans || selectedMeme || selectedText;
@@ -1295,6 +1643,13 @@ export function CapCutTimeline({
                 <button
                   type="button"
                   onClick={() => {
+                    if (selection.type === "sfx") {
+                      if (!selectedSfx || !onUpdateSfxEvent) return;
+                      onUpdateSfxEvent(selectedSfx.id, {
+                        time: Number(Math.min(Math.max(0, safeDuration - 0.1), selectedSfx.time + 0.5).toFixed(2)),
+                      });
+                      return;
+                    }
                     const item = selectedAudio
                       ? { start: selectedAudio.start, end: selectedAudio.start + selectedAudio.duration }
                       : selectedBroll || selectedOverlay || selectedFx || selectedTrans || selectedMeme || selectedText;
@@ -1322,11 +1677,17 @@ export function CapCutTimeline({
       )}
 
       {/* Main CapCut Filmstrip Body (slimmer side column + resizable lane heights + bottom breathing room) */}
-      <div className="flex-1 min-h-0 flex overflow-y-auto overflow-x-hidden">
-        {/* Track Controls Column (RTL right side, compact so editing area gets max width) */}
-        <div className="w-[82px] sm:w-[110px] shrink-0 flex flex-col bg-[#0C0E13] border-l border-white/[0.06] z-10 pb-5">
+      <div ref={verticalScrollRef} className="flex-1 min-h-0 flex overflow-y-auto overflow-x-hidden">
+        {/* Track Controls Column (RTL right side, slim default + horizontally draggable width) */}
+        <div
+          data-testid="timeline-track-headers"
+          style={{ width: `${headerWidth}px` }}
+          className="shrink-0 flex flex-col bg-[#0C0E13] border-l border-white/[0.06] z-10 pb-10 relative"
+        >
           {/* Ruler corner spacer */}
-          <div className="h-6 shrink-0 border-b border-white/[0.06]" />
+          <div className="h-6 shrink-0 border-b border-white/[0.06] flex items-center justify-center text-[9px] text-slate-500">
+            لایه‌ها ({visibleSubTracks.length + 1})
+          </div>
 
           {/* Main Video Controls Tile */}
           <div
@@ -1384,31 +1745,57 @@ export function CapCutTimeline({
             </button>
           </div>
 
-          {/* Active Sub-Track Headers */}
-          {visibleSubTracks.map((track) => (
+          {/* Active Sub-Track Headers with crisp colored bars & clear readable labels */}
+          {visibleSubTracks.map((track, trackIdx) => {
+            const dotClass =
+              track.kind === "audio"
+                ? "bg-emerald-400"
+                : track.kind === "image"
+                ? "bg-pink-400"
+                : track.kind === "text"
+                ? "bg-amber-400"
+                : track.kind === "sfx"
+                ? "bg-blue-400"
+                : track.kind === "broll"
+                ? "bg-sky-400"
+                : track.kind === "fx"
+                ? "bg-orange-400"
+                : track.kind === "transition"
+                ? "bg-cyan-400"
+                : track.kind === "overlay"
+                ? "bg-fuchsia-400"
+                : "bg-amber-300";
+            return (
             <div
               key={track.id}
               style={{ height: `${getTrackHeight(track.kind)}px` }}
-              className="shrink-0 px-1 flex items-center justify-between gap-0.5 border-b border-white/[0.05] text-[10px] text-slate-300 relative"
+              className={`shrink-0 px-1.5 flex items-center justify-between gap-1 border-b border-white/[0.1] text-[10.5px] font-semibold text-slate-100 relative ${
+                trackIdx % 2 === 0 ? "bg-[#0E1118]" : "bg-[#131722]"
+              }`}
             >
-              <span className="truncate text-[9.5px] sm:text-[10px]">
-                {track.kind === "image"
-                  ? "میم"
-                  : track.kind === "text"
-                  ? "متن"
-                  : track.kind === "sfx"
-                  ? "افکت صدا"
-                  : track.kind === "broll"
-                  ? "B-roll"
-                  : track.kind === "fx"
-                  ? "افکت"
-                  : track.kind === "transition"
-                  ? "ترنزیشن"
-                  : track.kind === "overlay"
-                  ? "موشن"
-                  : track.kind === "facecam"
-                  ? "فیس‌کم"
-                  : track.label}
+              <span className="truncate flex items-center gap-1.5 min-w-0">
+                <span className={`w-1.5 h-3.5 rounded-full shrink-0 ${dotClass}`} />
+                <span className="truncate">
+                  {track.kind === "image"
+                    ? "میم"
+                    : track.kind === "text"
+                    ? "متن"
+                    : track.kind === "sfx"
+                    ? "افکت صدا"
+                    : track.kind === "broll"
+                    ? "پرده سبز"
+                    : track.kind === "fx"
+                    ? "افکت"
+                    : track.kind === "transition"
+                    ? "ترنزیشن"
+                    : track.kind === "overlay"
+                    ? "موشن"
+                    : track.kind === "facecam"
+                    ? "فیس‌کم"
+                    : track.kind === "audio"
+                    ? "موسیقی"
+                    : track.label}
+                </span>
               </span>
               <div className="flex items-center shrink-0">
                 {track.kind !== "facecam" && (
@@ -1454,15 +1841,30 @@ export function CapCutTimeline({
               </div>
               {/* Vertical height drag-resizer for each sub-track */}
               <div
-                onPointerDown={(e) => beginHeightDrag(e, track.kind, 26, 78)}
+                onPointerDown={(e) => beginHeightDrag(e, track.kind, 28, 84)}
                 onPointerMove={handleHeightDragMove}
                 onPointerUp={endHeightDrag}
                 title={`تغییر ارتفاع لایه ${track.label}`}
                 className="absolute bottom-[-2px] left-0 right-0 h-[5px] cursor-ns-resize z-30 hover:bg-blue-400/50 transition-colors"
               />
             </div>
-          ))}
+            );
+          })}
         </div>
+
+        {/* Horizontal drag-resizer between Track Headers and Timeline Lanes */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="تنظیم عرض ستون لایه‌های تایم‌لاین"
+          data-testid="timeline-header-resizer"
+          onPointerDown={beginHeaderWidthDrag}
+          onPointerMove={handleHeaderWidthDragMove}
+          onPointerUp={endHeaderWidthDrag}
+          onPointerCancel={endHeaderWidthDrag}
+          title="کشیدن برای کم یا زیاد کردن عرض ستون لایه‌ها"
+          className="w-[5px] -mr-[2px] -ml-[3px] shrink-0 cursor-ew-resize z-30 hover:bg-blue-400/50 active:bg-blue-400 transition-colors touch-none"
+        />
 
         {/* Scrollable LTR Filmstrip Timeline Area */}
         <div
@@ -1474,7 +1876,7 @@ export function CapCutTimeline({
           <div
             ref={trackContainerRef}
             style={{ width: `${totalWidth + 96}px` }}
-            className="relative pb-5"
+            className="relative pb-10"
           >
             {/* Minimal CapCut Time Ruler */}
             <div
@@ -1648,8 +2050,18 @@ export function CapCutTimeline({
               </button>
             </div>
 
-            {/* Active Sub-Track Lanes */}
-            {visibleSubTracks.map((track) => (
+            {/* Active Sub-Track Lanes with alternating subtle contrast so every layer boundary is obvious */}
+            {visibleSubTracks.map((track, trackIdx) => {
+              const isEmpty =
+                (track.kind === "audio" && audioClips.length === 0) ||
+                (track.kind === "broll" && brollClips.length === 0) ||
+                (track.kind === "text" && textOverlays.length === 0) ||
+                (track.kind === "image" && memeEvents.length === 0) ||
+                (track.kind === "overlay" && animatedOverlays.length === 0) ||
+                (track.kind === "fx" && fxClips.length === 0) ||
+                (track.kind === "transition" && transitionClips.length === 0) ||
+                (track.kind === "sfx" && sfxEvents.length === 0);
+              return (
               <div
                 key={track.id}
                 ref={(el) => {
@@ -1662,8 +2074,18 @@ export function CapCutTimeline({
                   seekFromClientX(e.clientX);
                   handleTrackAdd(track);
                 }}
-                className="relative border-b border-white/[0.05]"
+                className={`relative border-b border-white/[0.1] ${
+                  trackIdx % 2 === 0 ? "bg-[#0B0E14]" : "bg-[#10141E]"
+                }`}
               >
+                {isEmpty && (
+                  <div
+                    dir="rtl"
+                    className="pointer-events-none h-full flex items-center px-3 text-[10px] text-slate-500/80"
+                  >
+                    لایه خالی {track.label} — دابل‌کلیک یا دکمه + برای افزودن
+                  </div>
+                )}
                 {track.kind === "audio" &&
                   audioClips.map((clip) =>
                     renderRangeClip({
@@ -1757,25 +2179,79 @@ export function CapCutTimeline({
                   )}
                 {track.kind === "sfx" &&
                   sfxEvents.map((ev) => {
-                    const left = Math.max(0, Math.min(100, (ev.time / safeDuration) * 100));
+                    const baseDur =
+                      ev.synthSpec?.duration ??
+                      SFX_PRESETS.find((p) => p.id === ev.sfxId)?.duration ??
+                      1;
+                    const durScale = ev.durationScale ?? 1;
+                    const effectiveDur = Math.max(0.2, baseDur * durScale);
+                    const leftPct = Math.max(0, Math.min(96, (ev.time / safeDuration) * 100));
+                    const widthPct = Math.max(2.6, Math.min(100 - leftPct, (effectiveDur / safeDuration) * 100));
                     const isSelected = selection?.type === "sfx" && selection.id === ev.id;
+                    const isFresh = justAddedId === ev.id;
+                    const locked = track.locked;
+
                     return (
-                      <button
+                      <div
                         key={ev.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         dir="rtl"
-                        onClick={() => onSelect({ type: "sfx", id: ev.id })}
-                        style={{ left: `${left}%` }}
-                        className={`absolute top-[3px] bottom-[3px] rounded px-2 text-[10px] font-medium whitespace-nowrap cursor-pointer ${
-                          left > 82 ? "-translate-x-full" : left < 4 ? "translate-x-0" : "-translate-x-1/2"
+                        data-testid={`timeline-clip-sfx-${ev.id}`}
+                        data-clip-type="sfx"
+                        aria-label={ev.label}
+                        title={`${ev.label} · ${effectiveDur.toFixed(1)}s`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelect({ type: "sfx", id: ev.id });
+                        }}
+                        onPointerDown={(e) =>
+                          beginSfxDrag(e, track.id, ev.id, "sfx-move", ev.time, durScale, baseDur)
+                        }
+                        onPointerMove={handleClipDragMove}
+                        onPointerUp={endClipDrag}
+                        onPointerCancel={endClipDrag}
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${widthPct}%`,
+                          minWidth: "82px",
+                        }}
+                        className={`absolute top-[3px] bottom-[3px] rounded-md pl-2 pr-4 text-[10px] font-medium flex items-center justify-between gap-1 overflow-hidden select-none touch-none transition-shadow ${
+                          locked ? "cursor-not-allowed opacity-60" : "cursor-grab active:cursor-grabbing"
                         } ${
-                          isSelected
-                            ? "bg-white text-[#0B0D11] ring-2 ring-blue-400 z-20"
-                            : "bg-blue-500/25 text-blue-200 border border-blue-400/40 hover:bg-blue-500/35 z-10"
+                          isFresh
+                            ? "bg-blue-500/55 text-white border border-amber-300 ring-2 ring-amber-300 z-30 shadow-[0_0_16px_rgba(251,191,36,0.75)]"
+                            : isSelected
+                            ? "bg-blue-500/65 text-white border border-white ring-2 ring-white z-20 shadow-md"
+                            : "bg-blue-500/35 text-blue-100 border border-blue-400/50 hover:ring-1 hover:ring-white/50 z-10"
                         }`}
                       >
-                        {ev.label}
-                      </button>
+                        <span className="truncate leading-none">{ev.label}</span>
+                        <span
+                          className={`font-mono-num text-[9px] text-white/80 shrink-0 ${
+                            isSelected || widthPct >= 8 ? "inline" : "hidden"
+                          }`}
+                        >
+                          {effectiveDur.toFixed(1)}s
+                        </span>
+                        {!locked && onUpdateSfxEvent && (
+                          <span
+                            data-testid={`resize-sfx-${ev.id}`}
+                            onPointerDown={(e) =>
+                              beginSfxDrag(e, track.id, ev.id, "sfx-resize", ev.time, durScale, baseDur)
+                            }
+                            onPointerMove={handleClipDragMove}
+                            onPointerUp={endClipDrag}
+                            onPointerCancel={endClipDrag}
+                            title="کشیدن برای کم یا زیاد کردن مدت افکت صوتی"
+                            className={`absolute right-0 top-0 bottom-0 w-3 rounded-r flex items-center justify-center cursor-ew-resize touch-none z-20 transition-colors ${
+                              isSelected ? "bg-white" : "bg-white/25 hover:bg-white/70"
+                            }`}
+                          >
+                            <span className={`w-[2px] h-3 rounded-full ${isSelected ? "bg-slate-700" : "bg-white/80"}`} />
+                          </span>
+                        )}
+                      </div>
                     );
                   })}
                 {track.kind === "facecam" && (
@@ -1784,7 +2260,8 @@ export function CapCutTimeline({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
 
             {/* Signature Crisp White CapCut Playhead Line */}
             <div

@@ -146,6 +146,16 @@ export function ExportModal({
       : activeResMeta
       ? activeResMeta.fps60
       : true;
+  const can120 =
+    settings.format === "webm"
+      ? false
+      : activeCodec === "hevc"
+      ? Boolean(activeResMeta?.hevcFps120)
+      : activeCodec === "h264"
+      ? Boolean(activeResMeta?.h264Fps120 ?? activeResMeta?.fps120)
+      : activeResMeta
+      ? Boolean(activeResMeta.fps120)
+      : false;
 
   const hevcAvailable = Boolean(capabilities?.hevcSupported);
   const h264Available = Boolean(capabilities?.h264Supported ?? capabilities?.webCodecsVideo);
@@ -156,7 +166,7 @@ export function ExportModal({
   );
   const sliderMaxMbps = Math.max(
     12,
-    Math.min(80, Math.round(resolvedRates.limits.maxUsefulBps / 1_000_000))
+    Math.min(240, Math.round(resolvedRates.limits.maxUsefulBps / 1_000_000))
   );
   const currentVideoMbps = Number((videoBitrate / 1_000_000).toFixed(1));
 
@@ -344,17 +354,17 @@ export function ExportModal({
             <label className="block text-[11px] font-medium text-slate-400">
               وضوح تصویر (رندر از فایل اصلی، نه پروکسی)
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {(["source", "720p", "1080p", "4k"] as ExportResolution[]).map((res) => {
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              {(["source", "720p", "1080p", "4k", "8k"] as ExportResolution[]).map((res) => {
                 const info = resMeta(res);
                 const dims = computeOutputDimensions(aspectRatio, res, sourceSize);
                 const supported =
                   settings.format === "webm" || !capabilities?.webCodecsVideo
-                    ? true
+                    ? res !== "8k"
                     : activeCodec === "hevc"
-                    ? Boolean(info?.hevcFps30 || info?.hevcFps60)
+                    ? Boolean(info?.hevcFps30 || info?.hevcFps60 || info?.hevcFps120)
                     : info
-                    ? info.fps30 || info.fps60
+                    ? Boolean(info.fps30 || info.fps60 || info.fps120)
                     : true;
                 const active = settings.resolution === res;
                 return (
@@ -367,8 +377,16 @@ export function ExportModal({
                         activeCodec === "hevc"
                           ? info?.hevcFps60
                           : info?.fps60;
-                      const nextFps: ExportFps =
-                        settings.fps === 60 && info && !allow60 ? 30 : settings.fps;
+                      const allow120 =
+                        activeCodec === "hevc"
+                          ? info?.hevcFps120
+                          : info?.fps120;
+                      let nextFps: ExportFps = settings.fps;
+                      if (nextFps === 120 && info && !allow120) {
+                        nextFps = allow60 ? 60 : 30;
+                      } else if (nextFps === 60 && info && !allow60) {
+                        nextFps = 30;
+                      }
                       onChangeSettings({ resolution: res, fps: nextFps });
                     }}
                     className={`py-2 px-1.5 rounded-lg border text-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
@@ -378,15 +396,20 @@ export function ExportModal({
                     }`}
                   >
                     <div className="text-[11px] font-bold">
-                      {res === "source" ? "کیفیت اصلی" : res.toUpperCase()}
+                      {res === "source" ? "اصلی" : res.toUpperCase()}
                     </div>
-                    <div dir="ltr" className="text-[10px] font-mono-num text-slate-400 inline-block">
+                    <div dir="ltr" className="text-[9.5px] font-mono-num text-slate-400 inline-block">
                       {dims.width}×{dims.height}
                     </div>
                   </button>
                 );
               })}
             </div>
+            {capabilities && !resMeta("8k")?.fps30 && !resMeta("8k")?.fps60 && (
+              <p className="text-[10px] text-slate-500 leading-4 pt-0.5">
+                رمزگذاری سخت‌افزاری 8K (7680×4320) روی مرورگر/کارت‌گرافیک فعلی غیرفعال است؛ روی سیستم‌های مجهز به رمزگذار H.265/VP9/AV1 سطح 6.x فعال می‌شود.
+              </p>
+            )}
           </div>
 
           {/* FPS & Priority Mode */}
@@ -395,9 +418,11 @@ export function ExportModal({
               <label className="block text-[11px] font-medium text-slate-400">
                 نرخ فریم (FPS)
               </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {([30, 60] as ExportFps[]).map((fps) => {
-                  const disabled = fps === 60 && Boolean(capabilities && !can60);
+              <div className="grid grid-cols-3 gap-1.5">
+                {([30, 60, 120] as ExportFps[]).map((fps) => {
+                  const disabled =
+                    (fps === 60 && Boolean(capabilities && !can60)) ||
+                    (fps === 120 && Boolean(!capabilities || !can120));
                   const active = settings.fps === fps;
                   return (
                     <button
@@ -405,7 +430,7 @@ export function ExportModal({
                       type="button"
                       disabled={disabled}
                       onClick={() => onChangeSettings({ fps })}
-                      className={`py-2 text-xs font-mono-num font-semibold rounded-lg border cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                      className={`py-2 text-[11px] font-mono-num font-semibold rounded-lg border cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                         active
                           ? "bg-amber-500/18 border-amber-500 text-amber-200"
                           : "bg-[#171B24] border-white/[0.08] text-slate-300"
@@ -557,7 +582,7 @@ export function ExportModal({
                   <label className="block text-[11px] font-medium text-slate-400">
                     حجم هدف تقریبی
                   </label>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                     {TARGET_SIZE_OPTIONS_GB.map((gb) => {
                       const active = activeTargetGb === gb;
                       return (
@@ -565,7 +590,7 @@ export function ExportModal({
                           key={gb}
                           type="button"
                           onClick={() => onChangeSettings({ targetSizeGb: gb })}
-                          className={`py-2 text-xs font-mono-num font-bold rounded-lg border cursor-pointer ${
+                          className={`py-2 text-[11px] font-mono-num font-bold rounded-lg border cursor-pointer ${
                             active
                               ? "bg-amber-500 text-[#0B0D11] border-amber-400"
                               : "bg-[#171B24] border-white/[0.08] text-slate-200 hover:border-white/25"
@@ -693,11 +718,20 @@ export function ExportModal({
         </div>
 
         {/* Device & Long-Form Advisories */}
-        {capabilities?.isAndroid && settings.resolution === "4k" && (
+        {(settings.resolution === "8k" || settings.fps === 120) && (
+          <div className="flex items-start gap-2 p-2.5 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-lg leading-5">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+            <span>
+              رندر {settings.resolution === "8k" ? "8K (7680×4320)" : settings.resolution.toUpperCase()} با {settings.fps} FPS نیاز به رم و کارت‌گرافیک قدرتمند دارد و فایل خروجی بسیار سنگین خواهد شد.
+            </span>
+          </div>
+        )}
+
+        {capabilities?.isAndroid && (settings.resolution === "4k" || settings.resolution === "8k") && (
           <div className="flex items-start gap-2 p-2.5 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-lg">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
             <span>
-              روی مرورگرهای اندروید، خروجی 4K ممکن است رم زیادی مصرف کند یا متوقف شود؛ در صورت خطا از 1080p یا 720p استفاده کنید.
+              روی مرورگرهای اندروید، خروجی {settings.resolution.toUpperCase()} ممکن است رم زیادی مصرف کند یا متوقف شود؛ در صورت خطا از 1080p یا 720p استفاده کنید.
             </span>
           </div>
         )}

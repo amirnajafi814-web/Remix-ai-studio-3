@@ -6,12 +6,17 @@ import type {
 } from "../types/editor";
 
 const DB_NAME = "tadvingar_studio_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const PROJECTS_STORE = "projects";
 const SNAPSHOTS_STORE = "snapshots";
+export const MEDIA_VAULT_STORE = "media_vault";
 const OPFS_MEDIA_DIR = "tadvingar_media";
 const OPFS_PROXY_DIR = "tadvingar_proxies";
 const MAX_SNAPSHOTS = 24;
+/** Target studio storage ceiling requested from the browser (30 GiB). Actual capacity depends on device free disk & browser policy. */
+export const STUDIO_TARGET_QUOTA_BYTES = 30 * 1024 * 1024 * 1024;
+/** Safe per-file streaming auto-copy cap inside OPFS (8 GiB); larger files stay directly referenced without duplicating. */
+export const RECOMMENDED_MAX_OPFS_FILE_BYTES = 8 * 1024 * 1024 * 1024;
 
 export interface StorageEstimateInfo {
   supported: boolean;
@@ -20,6 +25,29 @@ export interface StorageEstimateInfo {
   quotaBytes: number | null;
   usageBytes: number | null;
   freeBytes: number | null;
+  isPersisted: boolean;
+  targetQuotaBytes: number;
+}
+
+/**
+ * Requests persistent browser storage so Chromium/Safari grant higher quota (up to ~60-80% of free disk)
+ * and do not evict large OPFS projects automatically.
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator === "undefined" || !navigator.storage?.persist) {
+    return false;
+  }
+  try {
+    const already = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    if (already) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+export function openStudioDatabase(): Promise<IDBDatabase> {
+  return openDatabase();
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -38,6 +66,11 @@ function openDatabase(): Promise<IDBDatabase> {
         const snapStore = db.createObjectStore(SNAPSHOTS_STORE, { keyPath: "id" });
         snapStore.createIndex("by_project", "projectId", { unique: false });
         snapStore.createIndex("by_createdAt", "createdAt", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(MEDIA_VAULT_STORE)) {
+        const vaultStore = db.createObjectStore(MEDIA_VAULT_STORE, { keyPath: "id" });
+        vaultStore.createIndex("by_kind", "kind", { unique: false });
+        vaultStore.createIndex("by_addedAt", "addedAt", { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -74,6 +107,15 @@ export async function estimateDeviceStorage(): Promise<StorageEstimateInfo> {
   let usageBytes: number | null = null;
   let freeBytes: number | null = null;
   let supported = false;
+  let isPersisted = false;
+
+  if (typeof navigator !== "undefined" && navigator.storage?.persisted) {
+    try {
+      isPersisted = await navigator.storage.persisted();
+    } catch {
+      isPersisted = false;
+    }
+  }
 
   if (typeof navigator !== "undefined" && navigator.storage?.estimate) {
     try {
@@ -96,6 +138,8 @@ export async function estimateDeviceStorage(): Promise<StorageEstimateInfo> {
     quotaBytes,
     usageBytes,
     freeBytes,
+    isPersisted,
+    targetQuotaBytes: STUDIO_TARGET_QUOTA_BYTES,
   };
 }
 
@@ -399,6 +443,76 @@ export async function loadProjectRecord(projectId: string): Promise<ProjectRecor
   } finally {
     db.close();
   }
+}
+
+export async function listAllProjects(): Promise<ProjectRecord[]> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(PROJECTS_STORE, "readonly");
+    const all = await idbRequest<ProjectRecord[]>(tx.objectStore(PROJECTS_STORE).getAll());
+    return (all || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  } finally {
+    db.close();
+  }
+}
+
+export async function moveProjectToTrash(projectId: string): Promise<void> {
+  const existing = await loadProjectRecord(projectId);
+  if (!existing) return;
+  await saveProjectRecord({ ...existing, deletedAt: Date.now() });
+}
+
+export async function restoreProjectFromTrash(projectId: string): Promise<void> {
+  const existing = await loadProjectRecord(projectId);
+  if (!existing) return;
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction(PROJECTS_STORE, "readwrite");
+    await idbRequest(
+      tx.objectStore(PROJECTS_STORE).put({
+        ...existing,
+        deletedAt: null,
+        updatedAt: Date.now(),
+        editorState: sanitizeEditorState(existing.editorState),
+      })
+    );
+  } finally {
+    db.close();
+  }
+}
+
+export async function renameProjectRecord(projectId: string, newName: string): Promise<void> {
+  const trimmed = newName.trim();
+  if (!trimmed) return;
+  const existing = await loadProjectRecord(projectId);
+  if (!existing) return;
+  await saveProjectRecord({ ...existing, name: trimmed });
+}
+
+export async function deleteProjectPermanently(projectId: string): Promise<void> {
+  const db = await openDatabase();
+  try {
+    const tx = db.transaction([PROJECTS_STORE, SNAPSHOTS_STORE], "readwrite");
+    await idbRequest(tx.objectStore(PROJECTS_STORE).delete(projectId));
+    const snapStore = tx.objectStore(SNAPSHOTS_STORE);
+    const allSnaps = await idbRequest<ProjectSnapshot[]>(snapStore.getAll());
+    for (const s of allSnaps || []) {
+      if (s.projectId === projectId) {
+        await idbRequest(snapStore.delete(s.id));
+      }
+    }
+  } finally {
+    db.close();
+  }
+}
+
+export async function emptyTrash(): Promise<number> {
+  const all = await listAllProjects();
+  const trashed = all.filter((p) => Boolean(p.deletedAt));
+  for (const p of trashed) {
+    await deleteProjectPermanently(p.id);
+  }
+  return trashed.length;
 }
 
 export async function saveProjectSnapshot(snapshot: ProjectSnapshot): Promise<void> {

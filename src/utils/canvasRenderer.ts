@@ -14,13 +14,17 @@ import type {
   VideoSegment,
 } from "../types/editor";
 import { renderAevfxClip, resolveTrackedAnchor } from "./aevfxEngine";
-import { applyBackgroundRemovalToImageData } from "./backgroundRemoval";
+import {
+  applyBackgroundRemovalToImageData,
+  applyManualMaskOverlay,
+} from "./backgroundRemoval";
 import { computeTrackTransform } from "./cameraTracker";
 import {
   computeOverlayAnimationTransform,
   deterministicRand,
   interpolateMotionKeyframes,
 } from "./creativeOps";
+import { computeEyeContactAdjustment } from "./cropPresets";
 import { drawDemoFacecamFrame, drawDemoSourceFrame } from "./demoCanvas";
 import {
   DEFAULT_TRACK_IDS,
@@ -55,12 +59,21 @@ export function preloadImage(url: string): HTMLImageElement | null {
   return null;
 }
 
-// Preload all built-in meme sticker images up front
-MEME_PRESETS.forEach((m) => {
-  if (m.imageUrl) {
-    preloadImage(m.imageUrl);
+// Note: meme images and virtual backgrounds are loaded lazily on first draw to keep mobile startup fast.
+const manualMaskCache = new Map<string, HTMLImageElement>();
+function getLoadedMaskImage(dataUrl: string): HTMLImageElement | null {
+  if (!dataUrl) return null;
+  const cached = manualMaskCache.get(dataUrl);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  if (manualMaskCache.size >= 8) {
+    const oldestKey = manualMaskCache.keys().next().value;
+    if (oldestKey) manualMaskCache.delete(oldestKey);
   }
-});
+  const img = new Image();
+  img.src = dataUrl;
+  manualMaskCache.set(dataUrl, img);
+  return null;
+}
 
 export interface RenderFrameParams {
   ctx: CanvasRenderingContext2D;
@@ -90,6 +103,8 @@ export interface RenderFrameParams {
 // Reusable scratch buffers for real-time pixel background removal
 let _bgOrigCanvas: HTMLCanvasElement | null = null;
 let _bgWorkCanvas: HTMLCanvasElement | null = null;
+let _bgMaskWorkCanvas: HTMLCanvasElement | null = null;
+let _cropCanvas: HTMLCanvasElement | null = null;
 
 function drawCoverSource(
   ctx: CanvasRenderingContext2D,
@@ -189,12 +204,14 @@ export function renderCompositeFrame(params: RenderFrameParams) {
   if (hasCrop && crop) {
     const rect = computeClipCropRect(width, height, crop);
     const snap = offCtx.getImageData(rect.sx, rect.sy, rect.sw, rect.sh);
-    const tmp = document.createElement("canvas");
-    tmp.width = rect.sw;
-    tmp.height = rect.sh;
-    tmp.getContext("2d")?.putImageData(snap, 0, 0);
+    if (!_cropCanvas) _cropCanvas = document.createElement("canvas");
+    if (_cropCanvas.width !== rect.sw || _cropCanvas.height !== rect.sh) {
+      _cropCanvas.width = rect.sw;
+      _cropCanvas.height = rect.sh;
+    }
+    _cropCanvas.getContext("2d")?.putImageData(snap, 0, 0);
     offCtx.clearRect(0, 0, width, height);
-    offCtx.drawImage(tmp, 0, 0, rect.sw, rect.sh, 0, 0, width, height);
+    offCtx.drawImage(_cropCanvas, 0, 0, rect.sw, rect.sh, 0, 0, width, height);
   }
 
   // Apply pixel-level pro effects (chroma key, highlights/shadows, sharpen, background removal) when enabled
@@ -240,7 +257,7 @@ export function renderCompositeFrame(params: RenderFrameParams) {
 
       if (needBgRemoval && segment?.bgRemoval && typeof document !== "undefined") {
         // Scale down for snappy flood-fill matting without freezing mobile CPU
-        const maxWorkW = litePreview ? 280 : 480;
+        const maxWorkW = litePreview ? 240 : 480;
         const workScale = Math.min(1, maxWorkW / Math.max(1, width));
         const ww = Math.max(32, Math.round(width * workScale));
         const wh = Math.max(32, Math.round(height * workScale));
@@ -254,7 +271,24 @@ export function renderCompositeFrame(params: RenderFrameParams) {
           workCtx.clearRect(0, 0, ww, wh);
           workCtx.drawImage(offscreenCanvas, 0, 0, ww, wh);
           const workImg = workCtx.getImageData(0, 0, ww, wh);
+          const maskUrl = segment.bgRemoval.manualMaskDataUrl;
+          const maskImg = maskUrl ? getLoadedMaskImage(maskUrl) : null;
+          const origBytes = maskImg ? new Uint8ClampedArray(workImg.data) : null;
           applyBackgroundRemovalToImageData(workImg.data, ww, wh, segment.bgRemoval);
+          if (maskImg && origBytes) {
+            if (!_bgMaskWorkCanvas) _bgMaskWorkCanvas = document.createElement("canvas");
+            if (_bgMaskWorkCanvas.width !== ww || _bgMaskWorkCanvas.height !== wh) {
+              _bgMaskWorkCanvas.width = ww;
+              _bgMaskWorkCanvas.height = wh;
+            }
+            const maskCtx = _bgMaskWorkCanvas.getContext("2d", { willReadFrequently: true });
+            if (maskCtx) {
+              maskCtx.clearRect(0, 0, ww, wh);
+              maskCtx.drawImage(maskImg, 0, 0, ww, wh);
+              const maskData = maskCtx.getImageData(0, 0, ww, wh).data;
+              applyManualMaskOverlay(workImg.data, origBytes, maskData, ww * wh);
+            }
+          }
           workCtx.putImageData(workImg, 0, 0);
           offCtx.clearRect(0, 0, width, height);
           offCtx.drawImage(_bgWorkCanvas, 0, 0, ww, wh, 0, 0, width, height);
@@ -442,6 +476,22 @@ export function renderCompositeFrame(params: RenderFrameParams) {
             ctx.filter = "blur(18px) brightness(0.75)";
             ctx.drawImage(_bgOrigCanvas, -12, -12, width + 24, height + 24);
             ctx.restore();
+          } else if (rep === "image" && segment.bgRemoval.bgImageUrl) {
+            const bgImg = preloadImage(segment.bgRemoval.bgImageUrl);
+            if (bgImg) {
+              drawCoverSource(
+                ctx,
+                bgImg,
+                bgImg.naturalWidth,
+                bgImg.naturalHeight,
+                width,
+                height
+              );
+            } else {
+              // Subtle dark studio fallback while background scene finishes loading
+              ctx.fillStyle = "#111622";
+              ctx.fillRect(0, 0, width, height);
+            }
           } else {
             // Subtle dark studio checkerboard so removed transparency is unmistakably visible
             const cell = Math.max(14, Math.round(Math.min(width, height) / 26));
@@ -749,6 +799,387 @@ export function renderCompositeFrame(params: RenderFrameParams) {
         ctx.scale(squeeze, 0.88 + 0.12 * squeeze);
         ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
         ctx.restore();
+      } else if (transKind === "blur_cross") {
+        const amt = 1 - effectiveEaseOut;
+        const blurPx = Math.round(amt * 18);
+        ctx.save();
+        ctx.filter = blurPx > 0 ? `blur(${blurPx}px)` : "none";
+        ctx.globalAlpha = 1 - amt * 0.45;
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+        ctx.fillStyle = `rgba(255,255,255,${(amt * 0.16).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "zoom_punch") {
+        const amt = 1 - effectiveEaseOut;
+        const z = 1 + amt * 0.55;
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(z, z);
+        ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
+        ctx.restore();
+        ctx.fillStyle = `rgba(255,255,255,${(amt * 0.25).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "rgb_warp") {
+        const amt = 1 - effectiveEaseOut;
+        const split = Math.round(amt * width * 0.025);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = amt * 0.6;
+        ctx.drawImage(offscreenCanvas, -split, 0, width, height);
+        ctx.drawImage(offscreenCanvas, split, 0, width, height);
+        ctx.restore();
+        ctx.fillStyle = `rgba(0,229,255,${(amt * 0.12).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "flip_page") {
+        const amt = 1 - effectiveEaseOut;
+        const flipScale = Math.max(0.05, Math.abs(Math.cos(amt * Math.PI * 0.5)));
+        ctx.fillStyle = "#06080D";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(flipScale, 1 - amt * 0.12);
+        ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
+        ctx.restore();
+      } else if (transKind === "flash_cut") {
+        const amt = 1 - effectiveEaseOut;
+        const flash = Math.pow(amt, 0.7);
+        const grad = ctx.createRadialGradient(
+          width / 2,
+          height / 2,
+          width * 0.05,
+          width / 2,
+          height / 2,
+          width * 0.75
+        );
+        grad.addColorStop(0, `rgba(224,242,254,${(flash * 0.95).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(56,189,248,${(flash * 0.55).toFixed(3)})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "slide_up") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(offscreenCanvas, 0, -height * amt, width, height);
+      } else if (transKind === "slide_down") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(offscreenCanvas, 0, height * amt, width, height);
+      } else if (transKind === "cinematic_dip") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.fillStyle = `rgba(4,6,10,${(amt * 0.92).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "slash_reveal") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        const cutX = width * (1.2 - amt * 1.4);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(cutX + height * 0.35, 0);
+        ctx.lineTo(cutX - height * 0.35, height);
+        ctx.lineTo(0, height);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+        ctx.strokeStyle = `rgba(255,255,255,${(Math.sin(effectiveEaseOut * Math.PI) * 0.9).toFixed(3)})`;
+        ctx.lineWidth = Math.max(4, width * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(cutX + height * 0.35, 0);
+        ctx.lineTo(cutX - height * 0.35, height);
+        ctx.stroke();
+      } else if (transKind === "dreamy_halo") {
+        const glow = Math.sin(effectiveEaseOut * Math.PI);
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        const g = ctx.createRadialGradient(width / 2, height / 2, width * 0.08, width / 2, height / 2, width * 0.65);
+        g.addColorStop(0, `rgba(255,255,255,${(glow * 0.8).toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(186,230,253,${(glow * 0.45).toFixed(3)})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      } else if (transKind === "raindrops_tr") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.fillStyle = `rgba(148,197,253,${(amt * 0.25).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = `rgba(219,234,254,${(amt * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 28; i++) {
+          const rx = deterministicRand(i * 17 + 1) * width;
+          const ry = ((deterministicRand(i * 13 + 7) + amt * 1.4) % 1) * height;
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 4, ry + 26 + (i % 4) * 8);
+          ctx.stroke();
+        }
+      } else if (transKind === "ink_bloom") {
+        const rad = Math.max(width, height) * (effectiveEaseOut * 0.92 + 0.04);
+        ctx.fillStyle = "#08090C";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i <= 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const wobble = 1 + Math.sin(a * 5 + effectiveEaseOut * 6) * 0.14;
+          const px = width / 2 + Math.cos(a) * rad * wobble;
+          const py = height / 2 + Math.sin(a) * rad * wobble;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+      } else if (transKind === "diamond_zoom") {
+        const s = Math.max(0.05, effectiveEaseOut);
+        const rx = width * s * 0.95;
+        const ry = height * s * 0.95;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(width / 2, height / 2 - ry);
+        ctx.lineTo(width / 2 + rx, height / 2);
+        ctx.lineTo(width / 2, height / 2 + ry);
+        ctx.lineTo(width / 2 - rx, height / 2);
+        ctx.closePath();
+        ctx.clip();
+        const zs = 1 + (1 - effectiveEaseOut) * 0.35;
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(zs, zs);
+        ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
+        ctx.restore();
+      } else if (transKind === "retro_flicker") {
+        const flick = Math.sin(effectiveEaseOut * 48) > -0.15 ? 1 : 0.25;
+        ctx.save();
+        ctx.globalAlpha = flick;
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+        ctx.fillStyle = `rgba(255,243,199,${((1 - effectiveEaseOut) * 0.22 * (1 - flick + 0.3)).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "black_flash") {
+        const darkness = Math.sin((1 - effectiveEaseOut) * Math.PI);
+        ctx.fillStyle = `rgba(0,0,0,${Math.min(1, darkness * 1.15).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      } else if (transKind === "vintage_film_tr") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.drawImage(offscreenCanvas, 0, (Math.sin(amt * 32) * 14) * amt, width, height);
+        ctx.fillStyle = `rgba(120,74,28,${(amt * 0.32).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = `rgba(254,243,199,${(amt * 0.55).toFixed(3)})`;
+        for (let i = 0; i < 6; i++) {
+          const sx = ((deterministicRand(i * 19 + Math.floor(amt * 10)) * width) | 0);
+          ctx.lineWidth = i % 2 === 0 ? 1.5 : 0.8;
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + Math.sin(i + amt * 20) * 6, height);
+          ctx.stroke();
+        }
+      } else if (transKind === "shake_tr") {
+        const amt = 1 - effectiveEaseOut;
+        const dx = Math.sin(amt * 58) * width * 0.045 * amt;
+        const dy = Math.cos(amt * 46) * height * 0.035 * amt;
+        const sc = 1 + amt * 0.14;
+        ctx.save();
+        ctx.translate(width / 2 + dx, height / 2 + dy);
+        ctx.scale(sc, sc);
+        ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
+        ctx.restore();
+      } else if (transKind === "snow_morph") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.fillStyle = `rgba(241,245,249,${(amt * 0.55).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+        for (let i = 0; i < 36; i++) {
+          const x = deterministicRand(i * 11 + 3) * width;
+          const y = ((deterministicRand(i * 23 + 5) + amt * 0.5) % 1) * height;
+          const r = 2 + (i % 5) * 1.4;
+          ctx.fillStyle = `rgba(255,255,255,${(amt * 0.9).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (transKind === "damaged_tape") {
+        const amt = 1 - effectiveEaseOut;
+        const bands = 8;
+        const bh = height / bands;
+        for (let b = 0; b < bands; b++) {
+          const off = Math.sin(b * 3.7 + amt * 42) * width * 0.08 * amt;
+          ctx.drawImage(offscreenCanvas, 0, b * bh, width, bh, off, b * bh, width, bh);
+        }
+        ctx.fillStyle = `rgba(255,255,255,${(amt * 0.18).toFixed(3)})`;
+        for (let i = 0; i < 12; i++) {
+          const y = (deterministicRand(i * 29 + Math.floor(amt * 20)) * height) | 0;
+          ctx.fillRect(0, y, width, 2);
+        }
+      } else if (transKind === "horizontal_open") {
+        const openH = height * effectiveEaseOut;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, (height - openH) / 2, width, openH);
+        ctx.clip();
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+      } else if (transKind === "bokeh_fade") {
+        const glow = Math.sin(effectiveEaseOut * Math.PI);
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        const colors = ["rgba(251,191,36,", "rgba(244,114,182,", "rgba(253,224,71,", "rgba(56,189,248,"];
+        for (let i = 0; i < 14; i++) {
+          const x = deterministicRand(i * 13 + 2) * width;
+          const y = deterministicRand(i * 19 + 4) * height;
+          const r = Math.min(width, height) * (0.06 + (i % 4) * 0.035);
+          ctx.fillStyle = `${colors[i % colors.length]}${(glow * 0.42).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (transKind === "camera_focus") {
+        const amt = 1 - effectiveEaseOut;
+        const blurPx = amt * 18;
+        ctx.save();
+        if (blurPx > 0.5 && "filter" in ctx) ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+        const sc = 1 + amt * 0.16;
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(sc, sc);
+        ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
+        ctx.restore();
+        if (amt > 0.1) {
+          ctx.strokeStyle = `rgba(255,255,255,${(amt * 0.7).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          const bw = width * 0.28;
+          const bh = height * 0.28;
+          ctx.strokeRect((width - bw) / 2, (height - bh) / 2, bw, bh);
+        }
+      } else if (transKind === "sunset_glow") {
+        const glow = Math.sin(effectiveEaseOut * Math.PI);
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        const sg = ctx.createLinearGradient(0, 0, width, height);
+        sg.addColorStop(0, `rgba(251,146,60,${(glow * 0.72).toFixed(3)})`);
+        sg.addColorStop(0.55, `rgba(244,63,94,${(glow * 0.5).toFixed(3)})`);
+        sg.addColorStop(1, `rgba(124,58,237,${(glow * 0.35).toFixed(3)})`);
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      } else if (transKind === "smoke_unveil") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        for (let i = 0; i < 8; i++) {
+          const sx = (i / 7) * width + Math.sin(amt * 6 + i) * 30;
+          const sy = height * (0.2 + (i % 3) * 0.3) - amt * 40;
+          const r = Math.max(width, height) * (0.22 + amt * 0.18);
+          const g = ctx.createRadialGradient(sx, sy, 8, sx, sy, r);
+          g.addColorStop(0, `rgba(203,213,225,${(amt * 0.65).toFixed(3)})`);
+          g.addColorStop(1, "rgba(15,23,42,0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, width, height);
+        }
+      } else if (transKind === "neon_sweep") {
+        const x = width * effectiveEaseOut;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, x, height);
+        ctx.clip();
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+        const ng = ctx.createLinearGradient(x - 36, 0, x + 16, 0);
+        ng.addColorStop(0, "rgba(34,211,238,0)");
+        ng.addColorStop(0.5, "rgba(34,211,238,0.95)");
+        ng.addColorStop(0.8, "rgba(232,121,249,0.9)");
+        ng.addColorStop(1, "rgba(232,121,249,0)");
+        ctx.fillStyle = ng;
+        ctx.fillRect(x - 36, 0, 52, height);
+      } else if (transKind === "vertical_close") {
+        const barH = (height / 2) * Math.sin((1 - effectiveEaseOut) * Math.PI);
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, width, barH);
+        ctx.fillRect(0, height - barH, width, barH);
+      } else if (transKind === "tv_on") {
+        const sx = Math.min(1, effectiveEaseOut * 2.2);
+        const sy = Math.max(0.015, Math.max(0, (effectiveEaseOut - 0.35) / 0.65));
+        ctx.fillStyle = "#020306";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(sx, sy);
+        ctx.drawImage(offscreenCanvas, -width / 2, -height / 2, width, height);
+        ctx.restore();
+        if (effectiveEaseOut < 0.45) {
+          ctx.fillStyle = "rgba(255,255,255,0.92)";
+          ctx.fillRect((width - width * sx) / 2, height / 2 - 2, width * sx, 4);
+        }
+      } else if (transKind === "eclipse_expand") {
+        const r = Math.max(width, height) * 0.78 * effectiveEaseOut;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+        ctx.strokeStyle = `rgba(251,191,36,${((1 - effectiveEaseOut) * 0.9).toFixed(3)})`;
+        ctx.lineWidth = Math.max(4, width * 0.01);
+        ctx.beginPath();
+        ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (transKind === "vertical_blur") {
+        const amt = 1 - effectiveEaseOut;
+        ctx.save();
+        if (amt > 0.05 && "filter" in ctx) ctx.filter = `blur(${(amt * 14).toFixed(1)}px)`;
+        ctx.translate(0, -height * 0.14 * amt);
+        ctx.scale(1, 1 + amt * 0.28);
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+      } else if (transKind === "scan_flash") {
+        const y = height * effectiveEaseOut;
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        const sg = ctx.createLinearGradient(0, y - 40, 0, y + 40);
+        sg.addColorStop(0, "rgba(255,255,255,0)");
+        sg.addColorStop(0.5, "rgba(255,255,255,0.92)");
+        sg.addColorStop(1, "rgba(56,189,248,0)");
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, y - 40, width, 80);
+      } else if (transKind === "fire_line") {
+        const x = width * effectiveEaseOut;
+        ctx.fillStyle = "#090403";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, x, height);
+        ctx.clip();
+        ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+        ctx.restore();
+        const fg = ctx.createLinearGradient(x - 42, 0, x + 28, 0);
+        fg.addColorStop(0, "rgba(239,68,68,0)");
+        fg.addColorStop(0.45, "rgba(249,115,22,0.92)");
+        fg.addColorStop(0.7, "rgba(253,224,71,0.98)");
+        fg.addColorStop(1, "rgba(239,68,68,0)");
+        ctx.fillStyle = fg;
+        ctx.fillRect(x - 42, 0, 70, height);
+      } else if (transKind === "square_shrink") {
+        const s = Math.max(0.08, effectiveEaseOut);
+        const w = width * s;
+        const h = height * s;
+        ctx.fillStyle = "#05070A";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(offscreenCanvas, (width - w) / 2, (height - h) / 2, w, h);
+        ctx.strokeStyle = `rgba(255,255,255,${((1 - effectiveEaseOut) * 0.65).toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.strokeRect((width - w) / 2, (height - h) / 2, w, h);
       }
     } else if (layer.kind === "broll") {
       for (const clip of activeBroll) {
@@ -801,6 +1232,9 @@ export function renderCompositeFrame(params: RenderFrameParams) {
   ctx.restore();
 }
 
+let brollKeyCanvas: HTMLCanvasElement | null = null;
+let brollKeyCtx: CanvasRenderingContext2D | null = null;
+
 function drawBrollOverlay(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -809,16 +1243,102 @@ function drawBrollOverlay(
   sourceTime: number,
   videoEl: HTMLVideoElement | null
 ) {
-  const boxW = Math.round(width * Math.max(0.16, Math.min(1, clip.width || 0.34)));
-  const boxH = Math.round(boxW * (9 / 16));
-  const cx = width * (clip.x ?? 0.24);
-  const cy = height * (clip.y ?? 0.26);
-  const x = cx - boxW / 2;
-  const y = cy - boxH / 2;
-  const radius = Math.round(Math.min(boxW, boxH) * 0.08);
+  const localT = sourceTime - clip.start;
+  const clipDur = Math.max(0.2, clip.end - clip.start);
+  const anim = computeOverlayAnimationTransform({
+    animIn: clip.animIn || "none",
+    animOut: clip.animOut || "none",
+    localTime: localT,
+    duration: clipDur,
+    animDuration: clip.animDuration ?? 0.32,
+    frameWidth: width,
+    frameHeight: height,
+  });
+
+  const baseW = Math.round(width * Math.max(0.14, Math.min(1, clip.width || 0.34)));
+  const isImage = clip.mediaKind === "image";
+  const imgEl = isImage && clip.objectUrl ? preloadImage(clip.objectUrl) : null;
+  const hasVideoFrame = !isImage && videoEl && videoEl.readyState >= 2;
+
+  const srcW = isImage
+    ? imgEl?.naturalWidth || baseW
+    : hasVideoFrame
+    ? videoEl!.videoWidth || baseW
+    : 16;
+  const srcH = isImage
+    ? imgEl?.naturalHeight || Math.round(baseW * (9 / 16))
+    : hasVideoFrame
+    ? videoEl!.videoHeight || Math.round(baseW * (9 / 16))
+    : 9;
+
+  const cropRect = clip.crop ? computeClipCropRect(srcW, srcH, clip.crop) : null;
+  const effW = cropRect ? cropRect.sw : srcW;
+  const effH = cropRect ? cropRect.sh : srcH;
+  const aspect = Math.max(0.3, Math.min(3.5, effW / Math.max(1, effH)));
+
+  const boxW = Math.round(baseW * anim.scale);
+  const boxH = Math.round(boxW / aspect);
+  const cx = width * (clip.x ?? 0.5) + anim.offsetX;
+  const cy = height * (clip.y ?? 0.5) + anim.offsetY;
+  const x = -boxW / 2;
+  const y = -boxH / 2;
+  const chromaActive = Boolean(clip.chromaKey?.enabled);
+  const radius = chromaActive ? 0 : Math.round(Math.min(boxW, boxH) * 0.08);
 
   ctx.save();
-  ctx.globalAlpha *= Math.max(0, Math.min(1, clip.opacity ?? 1));
+  ctx.globalAlpha *= Math.max(0, Math.min(1, (clip.opacity ?? 1) * anim.alpha));
+  ctx.translate(cx, cy);
+  if (Math.abs(anim.rotationDeg) > 0.05) {
+    ctx.rotate((anim.rotationDeg * Math.PI) / 180);
+  }
+
+  const drawSourceTo = (
+    targetCtx: CanvasRenderingContext2D,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number
+  ) => {
+    const source = isImage ? imgEl : hasVideoFrame ? videoEl : null;
+    if (!source) return false;
+    if (cropRect) {
+      targetCtx.drawImage(source, cropRect.sx, cropRect.sy, cropRect.sw, cropRect.sh, dx, dy, dw, dh);
+    } else {
+      targetCtx.drawImage(source, dx, dy, dw, dh);
+    }
+    return true;
+  };
+
+  if (chromaActive && clip.chromaKey && (imgEl || hasVideoFrame)) {
+    // Process green/blue/custom-screen keying on a reused offscreen canvas
+    const kw = Math.max(48, Math.min(480, Math.round(boxW)));
+    const kh = Math.max(48, Math.min(480, Math.round(boxH)));
+    if (!brollKeyCanvas) {
+      brollKeyCanvas = document.createElement("canvas");
+      brollKeyCtx = brollKeyCanvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (brollKeyCanvas.width !== kw || brollKeyCanvas.height !== kh) {
+      brollKeyCanvas.width = kw;
+      brollKeyCanvas.height = kh;
+    }
+    if (brollKeyCtx) {
+      brollKeyCtx.clearRect(0, 0, kw, kh);
+      if (drawSourceTo(brollKeyCtx, 0, 0, kw, kh)) {
+        try {
+          const imgData = brollKeyCtx.getImageData(0, 0, kw, kh);
+          applyChromaKeyToImageData(imgData.data, clip.chromaKey);
+          brollKeyCtx.putImageData(imgData, 0, 0);
+          ctx.drawImage(brollKeyCanvas, x, y, boxW, boxH);
+        } catch {
+          // CORS-tainted fallback: draw unkeyed
+          drawSourceTo(ctx, x, y, boxW, boxH);
+        }
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
   ctx.shadowColor = "rgba(0,0,0,0.62)";
   ctx.shadowBlur = 18;
   ctx.fillStyle = "#0F1219";
@@ -831,27 +1351,14 @@ function drawBrollOverlay(
   ctx.beginPath();
   ctx.roundRect(x, y, boxW, boxH, radius);
   ctx.clip();
-  if (videoEl && videoEl.readyState >= 2) {
-    ctx.translate(x, y);
-    drawCoverSource(
-      ctx,
-      videoEl,
-      videoEl.videoWidth || boxW,
-      videoEl.videoHeight || boxH,
-      boxW,
-      boxH,
-      1,
-      0,
-      0
-    );
-  } else {
+  const drew = drawSourceTo(ctx, x, y, boxW, boxH);
+  if (!drew) {
     // Sleek procedural B-roll frame for demo/placeholder cutaway
     const grad = ctx.createLinearGradient(x, y, x + boxW, y + boxH);
     grad.addColorStop(0, clip.accentColor || "#1E3A8A");
     grad.addColorStop(1, "#0F172A");
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, boxW, boxH);
-    const localT = sourceTime - clip.start;
     const stripeX = x + ((localT * 90) % (boxW + 60)) - 30;
     ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.fillRect(stripeX, y, 22, boxH);
@@ -860,7 +1367,7 @@ function drawBrollOverlay(
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#F8FAFC";
     ctx.font = `700 ${Math.max(12, Math.round(boxH * 0.14))}px "Vazirmatn", sans-serif`;
-    ctx.fillText(clip.name || "B-Roll", cx, cy, boxW * 0.88);
+    ctx.fillText(clip.name || "B-Roll", 0, 0, boxW * 0.88);
   }
   ctx.restore();
 
@@ -881,10 +1388,13 @@ function drawAnimatedOverlay(
   litePreview?: boolean,
   cameraTrack?: CameraTrackingConfig
 ) {
-  const localT = time - ov.start;
+  const rawLocalT = time - ov.start;
+  const speedMul = Math.max(0.25, Math.min(3.0, ov.speed ?? 1));
+  const localT = rawLocalT * speedMul;
   const remaining = ov.end - time;
-  const fade = Math.min(1, localT / 0.25, remaining / 0.25);
+  const fade = Math.min(1, rawLocalT / 0.25, remaining / 0.25);
   const intensity = Math.max(0.2, Math.min(1.5, ov.intensity ?? 1));
+  const animTime = ov.start + localT;
 
   ctx.save();
   if (ov.attachToTrack && cameraTrack?.enabled) {
@@ -1296,13 +1806,203 @@ function drawAnimatedOverlay(
       const cx = width / 2;
       const cy = height / 2;
       for (let i = 0; i < lines; i++) {
-        const a = (i / lines) * Math.PI * 2 + Math.floor(time * 12) * 0.1;
+        const a = (i / lines) * Math.PI * 2 + Math.floor(animTime * 12) * 0.1;
         const r1 = Math.min(width, height) * (0.28 + (i % 3) * 0.04);
         const r2 = Math.max(width, height) * 0.72;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
         ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
         ctx.stroke();
+      }
+      break;
+    }
+
+    case "rain_fall": {
+      const count = litePreview ? 45 : Math.round(95 * intensity);
+      const color = ov.color || "rgba(186,230,253,0.72)";
+      ctx.strokeStyle = color;
+      ctx.lineCap = "round";
+      const slant = width * 0.055;
+      for (let i = 0; i < count; i++) {
+        const rx = deterministicRand(i * 19 + 3);
+        const ry = deterministicRand(i * 23 + 11);
+        const dropSpeed = 620 + (i % 5) * 140;
+        const len = 18 + (i % 4) * 12 * Math.max(0.6, intensity);
+        const y = ((ry * height + localT * dropSpeed) % (height + 60)) - 30;
+        const x = ((rx * width - localT * dropSpeed * 0.18) % width + width) % width;
+        ctx.lineWidth = i % 4 === 0 ? 2 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - slant * (len / height) * 3.2, y + len);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case "snow_fall": {
+      const count = litePreview ? 28 : Math.round(68 * intensity);
+      const color = ov.color || "#FFFFFF";
+      for (let i = 0; i < count; i++) {
+        const rx = deterministicRand(i * 17 + 7);
+        const ry = deterministicRand(i * 29 + 5);
+        const fallSpeed = 52 + (i % 5) * 24;
+        const r = Math.max(1.5, (2 + (i % 4) * 1.4) * Math.min(1.4, intensity));
+        const x = ((rx * width + Math.sin(localT * 1.6 + i) * 28) % width + width) % width;
+        const y = ((ry * height + localT * fallSpeed) % (height + 30)) - 15;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = Math.max(0.25, Math.min(0.95, (0.45 + (i % 5) * 0.12) * intensity));
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case "crying_tears": {
+      const anchorX = width * (ov.x ?? 0.5);
+      const anchorY = height * (ov.y ?? 0.36);
+      const spread = Math.min(width, height) * 0.14 * (ov.scale ?? 1);
+      const color = ov.color || "#38BDF8";
+      const streams = litePreview ? 4 : Math.round(7 * intensity);
+      // Two stylized waterfall streams + bouncing teardrops
+      [-1, 1].forEach((side) => {
+        const ex = anchorX + side * spread * 0.65;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(4, spread * 0.14 * intensity);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(ex, anchorY);
+        ctx.bezierCurveTo(
+          ex + side * spread * 0.18,
+          anchorY + spread * 0.7,
+          ex + side * spread * 0.08 + Math.sin(localT * 8 + side) * 6,
+          anchorY + spread * 1.6,
+          ex + side * spread * 0.15,
+          anchorY + spread * 2.2
+        );
+        ctx.stroke();
+        for (let i = 0; i < streams; i++) {
+          const p = (localT * 1.6 + i / streams) % 1;
+          const dx = ex + side * spread * 0.16 + Math.sin(p * 8 + i) * 10;
+          const dy = anchorY + p * spread * 2.4;
+          const dr = Math.max(3, spread * (0.09 + (1 - p) * 0.04));
+          ctx.fillStyle = "#BAE6FD";
+          ctx.beginPath();
+          ctx.ellipse(dx, dy, dr * 0.75, dr * 1.15, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      break;
+    }
+
+    case "wind_gust_fx": {
+      const streaks = litePreview ? 10 : Math.round(18 * intensity);
+      ctx.strokeStyle = ov.color || "rgba(226,232,240,0.65)";
+      ctx.lineCap = "round";
+      for (let i = 0; i < streaks; i++) {
+        const ry = deterministicRand(i * 31 + 2);
+        const speed = 340 + (i % 4) * 120;
+        const len = 60 + (i % 5) * 35;
+        const x = ((width + len) - ((localT * speed + i * 97) % (width + len * 2)));
+        const y = ry * height + Math.sin(localT * 4 + i) * 14;
+        ctx.lineWidth = i % 3 === 0 ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + len * 0.5, y - 14 * Math.sin(localT * 5 + i), x + len, y);
+        ctx.stroke();
+      }
+      break;
+    }
+
+    case "fireworks_spark": {
+      const bursts = litePreview ? 2 : Math.max(2, Math.round(3 * intensity));
+      const palette = ["#FDE047", "#FB7185", "#38BDF8", "#34D399", "#F97316", "#C084FC"];
+      for (let b = 0; b < bursts; b++) {
+        const cycle = (localT * 0.85 + b * 0.37) % 1;
+        const cx = width * (0.2 + deterministicRand(b * 41 + Math.floor(localT * 0.85 + b * 0.37) * 7) * 0.6);
+        const cy = height * (0.18 + deterministicRand(b * 53 + Math.floor(localT * 0.85 + b * 0.37) * 11) * 0.42);
+        const rays = litePreview ? 14 : Math.round(24 * intensity);
+        const maxR = Math.min(width, height) * 0.24 * Math.min(1.4, intensity);
+        const color = palette[(b + Math.floor(localT * 0.85 + b * 0.37)) % palette.length];
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1.5, 3 * (1 - cycle));
+        for (let i = 0; i < rays; i++) {
+          const a = (i / rays) * Math.PI * 2;
+          const r0 = maxR * cycle * 0.38;
+          const r1 = maxR * Math.pow(cycle, 0.72);
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 + cycle * cycle * 18);
+          ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 + cycle * cycle * 28);
+          ctx.stroke();
+        }
+      }
+      break;
+    }
+
+    case "falling_leaves": {
+      const count = litePreview ? 12 : Math.round(24 * intensity);
+      const colors = ["#F97316", "#EA580C", "#F59E0B", "#DC2626", "#FBBF24"];
+      for (let i = 0; i < count; i++) {
+        const rx = deterministicRand(i * 13 + 9);
+        const ry = deterministicRand(i * 37 + 1);
+        const fallSpeed = 68 + (i % 4) * 28;
+        const x = ((rx * width + Math.sin(localT * 2.2 + i) * 42) % width + width) % width;
+        const y = ((ry * height + localT * fallSpeed) % (height + 40)) - 20;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(localT * (1.8 + (i % 3) * 0.6) + i);
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 9, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      break;
+    }
+
+    case "bubble_float": {
+      const count = litePreview ? 12 : Math.round(24 * intensity);
+      const color = ov.color || "#A5F3FC";
+      for (let i = 0; i < count; i++) {
+        const rx = deterministicRand(i * 17 + 5);
+        const ry = deterministicRand(i * 43 + 3);
+        const riseSpeed = 62 + (i % 5) * 22;
+        const r = Math.max(6, (8 + (i % 5) * 6) * Math.min(1.4, intensity));
+        const x = ((rx * width + Math.sin(localT * 2 + i) * 22) % width + width) % width;
+        const y = height - (((ry * height + localT * riseSpeed) % (height + 60)) - 30);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.beginPath();
+        ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case "star_twinkle": {
+      const count = litePreview ? 18 : Math.round(36 * intensity);
+      const color = ov.color || "#FEF08A";
+      for (let i = 0; i < count; i++) {
+        const x = deterministicRand(i * 23 + 11) * width;
+        const y = deterministicRand(i * 41 + 17) * height;
+        const pulse = 0.25 + 0.75 * Math.pow(Math.abs(Math.sin(localT * (1.8 + (i % 4) * 0.7) + i)), 2);
+        const r = (4 + (i % 4) * 2.5) * pulse * Math.min(1.4, intensity);
+        ctx.fillStyle = color;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.28, Math.sin(a + Math.PI / 4) * r * 0.28);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
       break;
     }
@@ -1534,10 +2234,15 @@ function drawFacecamOverlay(
   isDemoFacecam: boolean,
   camMode: "pip" | "pip_zoom" | "facecam_full"
 ) {
+  const eye = computeEyeContactAdjustment(config);
   if (camMode === "facecam_full") {
     ctx.save();
-    ctx.translate(config.mirror ? width : 0, 0);
-    if (config.mirror) ctx.scale(-1, 1);
+    if (eye.active) {
+      ctx.filter = `brightness(${eye.brightnessBoost.toFixed(2)}) contrast(${eye.contrastBoost.toFixed(2)})`;
+    }
+    ctx.translate(width / 2 + eye.shiftX * width, height / 2 + eye.shiftY * height);
+    ctx.scale(config.mirror ? -eye.zoomBoost : eye.zoomBoost, eye.zoomBoost);
+    ctx.translate(-width / 2, -height / 2);
     if (isDemoFacecam || !facecamEl || facecamEl.readyState < 2) {
       drawDemoFacecamFrame(ctx, width, height, sourceTime + (config.offsetSeconds || 0));
     } else {
@@ -1551,6 +2256,23 @@ function drawFacecamOverlay(
       );
     }
     ctx.restore();
+    if (eye.active) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(
+        width * (0.5 + eye.shiftX),
+        height * (0.36 + eye.shiftY),
+        width * 0.02,
+        width * (0.5 + eye.shiftX),
+        height * (0.36 + eye.shiftY),
+        width * 0.24
+      );
+      grad.addColorStop(0, `rgba(255,255,255,${eye.eyeLiftAlpha.toFixed(3)})`);
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
     return;
   }
 
@@ -1612,9 +2334,13 @@ function drawFacecamOverlay(
   ctx.roundRect(x, y, pipW, pipH, radius);
   ctx.clip();
 
-  ctx.translate(x + pipW / 2, y + pipH / 2);
-  ctx.scale(config.mirror ? -innerZoom : innerZoom, innerZoom);
+  ctx.translate(x + pipW / 2 + eye.shiftX * pipW, y + pipH / 2 + eye.shiftY * pipH);
+  const pipZoom = innerZoom * eye.zoomBoost;
+  ctx.scale(config.mirror ? -pipZoom : pipZoom, pipZoom);
   ctx.translate(-pipW / 2, -pipH / 2);
+  if (eye.active) {
+    ctx.filter = `brightness(${eye.brightnessBoost.toFixed(2)}) contrast(${eye.contrastBoost.toFixed(2)})`;
+  }
 
   if (isDemoFacecam || !facecamEl || facecamEl.readyState < 2) {
     drawDemoFacecamFrame(ctx, pipW, pipH, sourceTime + (config.offsetSeconds || 0));
@@ -1629,6 +2355,26 @@ function drawFacecamOverlay(
     );
   }
   ctx.restore();
+  if (eye.active) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, pipW, pipH, radius);
+    ctx.clip();
+    const grad = ctx.createRadialGradient(
+      x + pipW * (0.5 + eye.shiftX),
+      y + pipH * (0.36 + eye.shiftY),
+      pipW * 0.03,
+      x + pipW * (0.5 + eye.shiftX),
+      y + pipH * (0.36 + eye.shiftY),
+      pipW * 0.34
+    );
+    grad.addColorStop(0, `rgba(255,255,255,${eye.eyeLiftAlpha.toFixed(3)})`);
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, pipW, pipH);
+    ctx.restore();
+  }
 
   if ((config.border && config.shape !== "frameless") || camMode === "pip_zoom") {
     ctx.strokeStyle =
@@ -1751,7 +2497,12 @@ function drawMemeOverlay(
     ctx.roundRect(-baseSize / 2, -baseSize / 2, baseSize, baseSize, radius);
     ctx.clip();
     if (img) {
-      const sRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const cropRect = meme.crop
+        ? computeClipCropRect(img.naturalWidth, img.naturalHeight, meme.crop)
+        : null;
+      const effW = cropRect ? cropRect.sw : img.naturalWidth;
+      const effH = cropRect ? cropRect.sh : img.naturalHeight;
+      const sRatio = effW / Math.max(1, effH);
       let dw = baseSize;
       let dh = baseSize;
       if (sRatio > 1) {
@@ -1759,7 +2510,11 @@ function drawMemeOverlay(
       } else {
         dh = baseSize / sRatio;
       }
-      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      if (cropRect) {
+        ctx.drawImage(img, cropRect.sx, cropRect.sy, cropRect.sw, cropRect.sh, -dw / 2, -dh / 2, dw, dh);
+      } else {
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      }
     } else {
       ctx.fillStyle = "#1E293B";
       ctx.fillRect(-baseSize / 2, -baseSize / 2, baseSize, baseSize);

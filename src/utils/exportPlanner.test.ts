@@ -37,7 +37,7 @@ const makeSeg = (overrides: Partial<VideoSegment>): VideoSegment => ({
 
 test("computeOutputDimensions always returns even dimensions for H.264", () => {
   for (const ratio of ["16:9", "9:16", "1:1"] as const) {
-    for (const res of ["720p", "1080p", "4k"] as const) {
+    for (const res of ["720p", "1080p", "4k", "8k"] as const) {
       const { width, height } = computeOutputDimensions(ratio, res);
       assert.equal(width % 2, 0, `${ratio} ${res} width must be even`);
       assert.equal(height % 2, 0, `${ratio} ${res} height must be even`);
@@ -46,7 +46,33 @@ test("computeOutputDimensions always returns even dimensions for H.264", () => {
   }
   assert.deepEqual(computeOutputDimensions("16:9", "1080p"), { width: 1920, height: 1080 });
   assert.deepEqual(computeOutputDimensions("16:9", "4k"), { width: 3840, height: 2160 });
+  assert.deepEqual(computeOutputDimensions("16:9", "8k"), { width: 7680, height: 4320 });
+  assert.deepEqual(computeOutputDimensions("9:16", "8k"), { width: 4320, height: 7680 });
+  assert.deepEqual(computeOutputDimensions("1:1", "8k"), { width: 4320, height: 4320 });
   assert.deepEqual(computeOutputDimensions("9:16", "720p"), { width: 720, height: 1280 });
+  assert.deepEqual(
+    computeOutputDimensions("16:9", "source", { width: 7680, height: 4320 }),
+    { width: 7680, height: 4320 }
+  );
+  const lim8k120 = getCodecBitrateLimits(7680, 4320, 120, "hevc");
+  const lim4k60 = getCodecBitrateLimits(3840, 2160, 60, "hevc");
+  assert.ok(lim8k120.recommendedBps > lim4k60.recommendedBps);
+  assert.ok(lim8k120.maxUsefulBps <= 240_000_000);
+  const tooLow8k = resolveEffectiveExportBitrates({
+    durationSec: 1800,
+    width: 7680,
+    height: 4320,
+    resolution: "8k",
+    fps: 60,
+    quality: "high",
+    codec: "h264",
+    mode: "target_size",
+    targetSizeGb: 4,
+    audioBitrateKbps: 160,
+    includeAudio: true,
+  });
+  assert.equal(tooLow8k.feasibility, "too_low");
+  assert.equal(tooLow8k.recommendedResolution, "4k");
 });
 
 test("reorderSegment and getOrderedKeptSegments honor explicit order and skip deleted clips", () => {

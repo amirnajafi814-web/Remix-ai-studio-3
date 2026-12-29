@@ -37,21 +37,25 @@ interface SelectedMp4VideoCodec {
 }
 
 const AVC_PROFILES_BY_RES: Record<ExportResolution, string[]> = {
-  source: ["avc1.640033", "avc1.64002a", "avc1.4d002a", "avc1.4d0028"],
+  source: ["avc1.64003e", "avc1.64003c", "avc1.640033", "avc1.64002a", "avc1.4d002a", "avc1.4d0028"],
   "720p": ["avc1.4d0028", "avc1.640028", "avc1.42001f"],
   "1080p": ["avc1.64002a", "avc1.4d002a", "avc1.42002a"],
   "4k": ["avc1.640033", "avc1.640034", "avc1.4d0033"],
+  "8k": ["avc1.64003c", "avc1.64003d", "avc1.64003e", "avc1.4d003c"],
 };
 
 const HEVC_PROFILES_BY_RES: Record<ExportResolution, string[]> = {
-  source: ["hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L120.B0", "hev1.1.6.L120.90"],
+  source: ["hvc1.1.6.L186.B0", "hvc1.1.6.L180.B0", "hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L120.B0", "hev1.1.6.L120.90"],
   "720p": ["hvc1.1.6.L93.B0", "hev1.1.6.L93.90", "hvc1.1.6.L120.B0", "hev1.1.6.L120.90"],
   "1080p": ["hvc1.1.6.L120.B0", "hev1.1.6.L120.90", "hvc1.1.6.L123.B0", "hev1.1.6.L123.90"],
   "4k": ["hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L153.B0", "hev1.1.6.L153.90"],
+  "8k": ["hvc1.1.6.L180.B0", "hev1.1.6.L180.90", "hvc1.1.6.L183.B0", "hev1.1.6.L183.90", "hvc1.1.6.L186.B0", "hev1.1.6.L186.90"],
 };
 
 const VP9_PROFILE = "vp09.00.10.08";
+const VP9_PROFILE_8K = "vp09.00.60.08";
 const AV1_PROFILE = "av01.0.04M.08";
+const AV1_PROFILE_8K = "av01.0.16M.08";
 
 // Cache real encoder smoke-test outcomes per codec family so probing stays fast
 const encoderSmokeCache = new Map<string, boolean>();
@@ -241,18 +245,19 @@ async function findWorkingMp4VideoCodec(
   }
 
   // 3. Fallback cleanly to VP9 inside MP4
+  const vp9Candidate = resolution === "8k" || fps === 120 || width > 3840 ? VP9_PROFILE_8K : VP9_PROFILE;
   try {
     const vp9Sup = await VideoEncoder.isConfigSupported({
-      codec: VP9_PROFILE,
+      codec: vp9Candidate,
       width,
       height,
       bitrate,
       framerate: fps,
     });
-    if (vp9Sup.supported && (await smokeTestVideoEncoder(VP9_PROFILE))) {
+    if (vp9Sup.supported && (await smokeTestVideoEncoder(vp9Candidate))) {
       return {
         muxerCodec: "vp9",
-        webCodecsString: VP9_PROFILE,
+        webCodecsString: vp9Candidate,
         label: "VP9",
         isFallback: true,
       };
@@ -262,18 +267,19 @@ async function findWorkingMp4VideoCodec(
   }
 
   // 4. Fallback cleanly to AV1 inside MP4
+  const av1Candidate = resolution === "8k" || fps === 120 || width > 3840 ? AV1_PROFILE_8K : AV1_PROFILE;
   try {
     const av1Sup = await VideoEncoder.isConfigSupported({
-      codec: AV1_PROFILE,
+      codec: av1Candidate,
       width,
       height,
       bitrate,
       framerate: fps,
     });
-    if (av1Sup.supported && (await smokeTestVideoEncoder(AV1_PROFILE))) {
+    if (av1Sup.supported && (await smokeTestVideoEncoder(av1Candidate))) {
       return {
         muxerCodec: "av1",
-        webCodecsString: AV1_PROFILE,
+        webCodecsString: av1Candidate,
         label: "AV1",
         isFallback: true,
       };
@@ -333,25 +339,31 @@ export async function probeExportCapabilities(
   let webCodecsVideo = false;
   let h264Supported = false;
   let hevcSupported = false;
-  for (const res of ["source", "720p", "1080p", "4k"] as ExportResolution[]) {
+  for (const res of ["source", "720p", "1080p", "4k", "8k"] as ExportResolution[]) {
     const { width, height } = computeOutputDimensions(aspectRatio, res, sourceSize);
     const br30 = getRecommendedVideoBitrate(res, 30, "standard", sourceSize, "h264");
     const br60 = getRecommendedVideoBitrate(res, 60, "standard", sourceSize, "h264");
+    const br120 = getRecommendedVideoBitrate(res, 120, "standard", sourceSize, "h264");
     const hevcBr30 = getRecommendedVideoBitrate(res, 30, "standard", sourceSize, "hevc");
     const hevcBr60 = getRecommendedVideoBitrate(res, 60, "standard", sourceSize, "hevc");
+    const hevcBr120 = getRecommendedVideoBitrate(res, 120, "standard", sourceSize, "hevc");
 
     const h264P30 = hasVE ? await findSupportedAvcCodec(width, height, 30, br30, res) : null;
     const h264Fps30 = Boolean(h264P30 && (await smokeTestVideoEncoder(h264P30)));
     const h264P60 = hasVE ? await findSupportedAvcCodec(width, height, 60, br60, res) : null;
     const h264Fps60 = Boolean(h264P60 && (await smokeTestVideoEncoder(h264P60)));
+    const h264P120 = hasVE ? await findSupportedAvcCodec(width, height, 120, br120, res) : null;
+    const h264Fps120 = Boolean(h264P120 && (await smokeTestVideoEncoder(h264P120)));
 
     const hevcP30 = hasVE ? await findSupportedHevcCodec(width, height, 30, hevcBr30, res) : null;
     const hevcFps30 = Boolean(hevcP30 && (await smokeTestVideoEncoder(hevcP30)));
     const hevcP60 = hasVE ? await findSupportedHevcCodec(width, height, 60, hevcBr60, res) : null;
     const hevcFps60 = Boolean(hevcP60 && (await smokeTestVideoEncoder(hevcP60)));
+    const hevcP120 = hasVE ? await findSupportedHevcCodec(width, height, 120, hevcBr120, res) : null;
+    const hevcFps120 = Boolean(hevcP120 && (await smokeTestVideoEncoder(hevcP120)));
 
-    if (h264Fps30 || h264Fps60) h264Supported = true;
-    if (hevcFps30 || hevcFps60) hevcSupported = true;
+    if (h264Fps30 || h264Fps60 || h264Fps120) h264Supported = true;
+    if (hevcFps30 || hevcFps60 || hevcFps120) hevcSupported = true;
 
     const fallback30 = !h264Fps30 && !hevcFps30 && hasVE
       ? Boolean(await findWorkingMp4VideoCodec(width, height, 30, br30, res, "auto"))
@@ -359,20 +371,27 @@ export async function probeExportCapabilities(
     const fallback60 = !h264Fps60 && !hevcFps60 && hasVE
       ? Boolean(await findWorkingMp4VideoCodec(width, height, 60, br60, res, "auto"))
       : false;
+    const fallback120 = !h264Fps120 && !hevcFps120 && hasVE
+      ? Boolean(await findWorkingMp4VideoCodec(width, height, 120, br120, res, "auto"))
+      : false;
 
     const fps30 = h264Fps30 || hevcFps30 || fallback30;
     const fps60 = h264Fps60 || hevcFps60 || fallback60;
-    if (fps30 || fps60) webCodecsVideo = true;
+    const fps120 = h264Fps120 || hevcFps120 || fallback120;
+    if (fps30 || fps60 || fps120) webCodecsVideo = true;
     resolutions.push({
       resolution: res,
       width,
       height,
       fps30,
       fps60,
+      fps120,
       h264Fps30,
       h264Fps60,
+      h264Fps120,
       hevcFps30,
       hevcFps60,
+      hevcFps120,
     });
   }
 
