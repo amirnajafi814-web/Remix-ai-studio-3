@@ -40,6 +40,7 @@ import {
   parseDissectionPayload,
 } from "./dissectionEngine.ts";
 import type { DissectionTargetOptions } from "../src/shared/dissection.ts";
+import { registerTadvinBinExtendedRoutes } from "./tadvinbinExtendedRoutes.ts";
 
 export const TADVINBIN_MAX_UPLOAD_BYTES = 250 * 1024 * 1024; // 250 MB
 
@@ -1332,5 +1333,12 @@ export function registerTadvinBinRoutes(app: express.Express, ai: GoogleGenAI) {
         ai.files.delete({ name: remoteFileName }).catch(() => {});
       }
     }
+  });
+
+  registerTadvinBinExtendedRoutes(app, ai, {
+    checkRateLimit,
+    hasValidGeminiKey,
+    respondMissingKey,
+    formatApiError,
   });
 }

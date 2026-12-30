@@ -24,8 +24,8 @@ export default defineConfig(() => {
           name: 'تدوینگر — استودیوی هوشمند تدوین ویدیو',
           short_name: 'تدوینگر',
           description: 'استودیوی حرفه‌ای و آفلاین تدوین ویدیو با خروجی واقعی MP4، ردیابی دوربین و ذخیره محلی.',
-          theme_color: '#0B0D11',
-          background_color: '#0B0D11',
+          theme_color: '#0E0B0A',
+          background_color: '#0E0B0A',
           display: 'standalone',
           orientation: 'any',
           lang: 'fa',
@@ -56,6 +56,9 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
           cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
+          navigateFallbackDenylist: [/^\/api\//, /\/assets\/aistudio\//, /\/fonts\//],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

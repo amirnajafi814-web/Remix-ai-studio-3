@@ -31,11 +31,11 @@ export function PWAInstallButton({
   const baseClass =
     variant === "glass"
       ? compact
-        ? "inline-flex items-center justify-center gap-1 h-9 w-9 sm:w-auto sm:px-3 text-xs font-bold text-white bg-emerald-500/85 hover:bg-emerald-500 border border-white/40 backdrop-blur-md rounded-full whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
-        : "inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-white bg-emerald-500/85 hover:bg-emerald-500 border border-white/40 backdrop-blur-md rounded-full whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
+        ? "inline-flex items-center justify-center gap-1 h-9 w-9 sm:w-auto sm:px-3 text-xs font-bold text-[#140D08] bg-gradient-to-l from-amber-300 to-orange-400 hover:from-amber-200 hover:to-orange-300 border border-amber-200/50 backdrop-blur-md rounded-full whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
+        : "inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-[#140D08] bg-gradient-to-l from-amber-300 to-orange-400 hover:from-amber-200 hover:to-orange-300 border border-amber-200/50 backdrop-blur-md rounded-full whitespace-nowrap shrink-0 cursor-pointer shadow-sm transition-colors"
       : compact
-        ? "inline-flex items-center gap-1 p-2 text-xs font-medium text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-        : "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer";
+        ? "inline-flex items-center gap-1 p-2 text-xs font-medium text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+        : "inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer";
 
   return (
     <>
@@ -74,9 +74,9 @@ export function PWAInstallButton({
           aria-label="راهنمای نصب برنامه روی گوشی"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
         >
-          <div className="w-full max-w-sm rounded-xl bg-[#131720] border border-white/[0.1] p-5 space-y-3 shadow-2xl">
+          <div className="w-full max-w-sm rounded-xl bg-[#1A1310] border border-amber-200/[0.15] p-5 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-100">
+              <h3 className="text-sm font-bold text-[#FBF4ED]">
                 نصب «تدوینگر» روی گوشی (PWA / APK)
               </h3>
               <button
@@ -114,7 +114,7 @@ export function PWAInstallButton({
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="w-full py-2 text-xs font-semibold bg-amber-500 text-[#0B0D11] rounded-lg cursor-pointer"
+              className="w-full py-2 text-xs font-bold bg-gradient-to-l from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-[#140D08] rounded-lg cursor-pointer"
             >
               متوجه شدم
             </button>

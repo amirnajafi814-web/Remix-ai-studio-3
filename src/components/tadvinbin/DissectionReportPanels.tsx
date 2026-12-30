@@ -19,13 +19,13 @@ export type ReportATab = "overview" | "shots" | "camera_edit" | "assets_audio" |
 function confidenceBadge(c: "بالا" | "متوسط" | "پایین") {
   if (c === "بالا") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
   if (c === "پایین") return "border-amber-500/30 bg-amber-500/10 text-amber-300";
-  return "border-white/[0.12] bg-white/[0.04] text-[#C6CCD8]";
+  return "border-white/[0.12] bg-white/[0.04] text-[#CEC0B1]";
 }
 
 function priorityBadge(p: "فوری" | "مهم" | "پیشنهادی") {
   if (p === "فوری") return "border-[#D62839]/40 bg-[#D62839]/15 text-[#FCA5A5]";
   if (p === "مهم") return "border-amber-500/35 bg-amber-500/10 text-amber-300";
-  return "border-white/[0.12] bg-white/[0.04] text-[#9BA3B4]";
+  return "border-white/[0.12] bg-white/[0.04] text-[#AD9B8B]";
 }
 
 export function DissectionHumanReportPanel({
@@ -53,7 +53,7 @@ export function DissectionHumanReportPanel({
   return (
     <div className="space-y-5">
       {/* Sub-navigation tabs */}
-      <div className="flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#141820] p-1">
+      <div className="flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#1A1310] p-1">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -61,8 +61,8 @@ export function DissectionHumanReportPanel({
             onClick={() => setTab(t.id)}
             className={`rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               tab === t.id
-                ? "bg-[#242A36] text-[#F1F3F6]"
-                : "text-[#8C95A8] hover:text-[#E2E6EE]"
+                ? "bg-[#33261F] text-[#FBF4ED]"
+                : "text-[#9D8B7B] hover:text-[#EDE2D6]"
             }`}
           >
             {t.label}
@@ -73,14 +73,14 @@ export function DissectionHumanReportPanel({
       {tab === "overview" && (
         <div className="space-y-5">
           {/* Coverage honesty banner */}
-          <div className="rounded-lg border border-white/[0.1] bg-[#141820] p-4 space-y-2 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-[#F1F3F6]">
+          <div className="rounded-lg border border-white/[0.1] bg-[#1A1310] p-4 space-y-2 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-[#FBF4ED]">
               <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0" />
               <span>پوشش واقعی بررسی و محدودیت‌ها</span>
             </div>
-            <p className="leading-6 text-[#C6CCD8]">{hr.analyzed_coverage_note}</p>
+            <p className="leading-6 text-[#CEC0B1]">{hr.analyzed_coverage_note}</p>
             {pkg.uncertainties_and_limitations.length > 0 && (
-              <ul className="list-disc pr-5 space-y-1 text-[#9BA3B4]">
+              <ul className="list-disc pr-5 space-y-1 text-[#AD9B8B]">
                 {pkg.uncertainties_and_limitations.map((u, i) => (
                   <li key={i} className="leading-6">
                     {u}
@@ -91,73 +91,73 @@ export function DissectionHumanReportPanel({
           </div>
 
           {/* Initial metadata grid */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-4">
-            <h3 className="text-sm font-semibold text-[#F1F3F6]">مشخصات اولیه ویدیوی مرجع</h3>
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-4">
+            <h3 className="text-sm font-semibold text-[#FBF4ED]">مشخصات اولیه ویدیوی مرجع</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-md bg-[#0E1014] p-2.5 border border-white/[0.06]">
-                <span className="block text-[#6B7487]">مدت</span>
-                <span className="block mt-1 font-medium text-[#F1F3F6] tabular-time">{m.duration_label}</span>
+              <div className="rounded-md bg-[#120D0B] p-2.5 border border-white/[0.06]">
+                <span className="block text-[#847364]">مدت</span>
+                <span className="block mt-1 font-medium text-[#FBF4ED] tabular-time">{m.duration_label}</span>
               </div>
-              <div className="rounded-md bg-[#0E1014] p-2.5 border border-white/[0.06]">
-                <span className="block text-[#6B7487]">نسبت تصویر</span>
-                <span className="block mt-1 font-medium text-[#F1F3F6] tabular-time">{m.aspect_ratio}</span>
+              <div className="rounded-md bg-[#120D0B] p-2.5 border border-white/[0.06]">
+                <span className="block text-[#847364]">نسبت تصویر</span>
+                <span className="block mt-1 font-medium text-[#FBF4ED] tabular-time">{m.aspect_ratio}</span>
               </div>
-              <div className="rounded-md bg-[#0E1014] p-2.5 border border-white/[0.06]">
-                <span className="block text-[#6B7487]">وضوح</span>
-                <span className="block mt-1 font-medium text-[#F1F3F6] tabular-time">{m.resolution}</span>
+              <div className="rounded-md bg-[#120D0B] p-2.5 border border-white/[0.06]">
+                <span className="block text-[#847364]">وضوح</span>
+                <span className="block mt-1 font-medium text-[#FBF4ED] tabular-time">{m.resolution}</span>
               </div>
-              <div className="rounded-md bg-[#0E1014] p-2.5 border border-white/[0.06]">
-                <span className="block text-[#6B7487]">نرخ فریم</span>
-                <span className="block mt-1 font-medium text-[#F1F3F6] tabular-time">{m.frame_rate}</span>
+              <div className="rounded-md bg-[#120D0B] p-2.5 border border-white/[0.06]">
+                <span className="block text-[#847364]">نرخ فریم</span>
+                <span className="block mt-1 font-medium text-[#FBF4ED] tabular-time">{m.frame_rate}</span>
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-6">
-              <div><span className="text-[#8C95A8]">موضوع / ژانر:</span> <span className="text-[#E2E6EE]">{m.topic} — {m.genre}</span></div>
-              <div><span className="text-[#8C95A8]">سبک و نوع محتوا:</span> <span className="text-[#E2E6EE]">{m.style} ({m.visual_content_type})</span></div>
-              <div><span className="text-[#8C95A8]">مخاطب و پلتفرم:</span> <span className="text-[#E2E6EE]">{m.target_audience} · {m.probable_platform}</span></div>
-              <div><span className="text-[#8C95A8]">هدف احتمالی:</span> <span className="text-[#E2E6EE]">{m.probable_goal}</span></div>
-              <div className="sm:col-span-2"><span className="text-[#8C95A8]">ساختار روایت:</span> <span className="text-[#E2E6EE]">{m.narrative_structure}</span></div>
+              <div><span className="text-[#9D8B7B]">موضوع / ژانر:</span> <span className="text-[#EDE2D6]">{m.topic} — {m.genre}</span></div>
+              <div><span className="text-[#9D8B7B]">سبک و نوع محتوا:</span> <span className="text-[#EDE2D6]">{m.style} ({m.visual_content_type})</span></div>
+              <div><span className="text-[#9D8B7B]">مخاطب و پلتفرم:</span> <span className="text-[#EDE2D6]">{m.target_audience} · {m.probable_platform}</span></div>
+              <div><span className="text-[#9D8B7B]">هدف احتمالی:</span> <span className="text-[#EDE2D6]">{m.probable_goal}</span></div>
+              <div className="sm:col-span-2"><span className="text-[#9D8B7B]">ساختار روایت:</span> <span className="text-[#EDE2D6]">{m.narrative_structure}</span></div>
             </div>
           </section>
 
           {/* Narrative human summary */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-4 text-sm leading-7 text-[#D8DDE6]">
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-4 text-sm leading-7 text-[#E0D4C7]">
             <div>
-              <h3 className="text-sm font-semibold text-[#F1F3F6] mb-1.5">خلاصه‌ی اجرایی</h3>
+              <h3 className="text-sm font-semibold text-[#FBF4ED] mb-1.5">خلاصه‌ی اجرایی</h3>
               <p>{hr.executive_summary}</p>
             </div>
             <div className="border-t border-white/[0.06] pt-3">
-              <h4 className="text-xs font-semibold text-[#E2E6EE] mb-1">این ویدیو چگونه ساخته شده است؟</h4>
-              <p className="text-[13px] text-[#C6CCD8]">{hr.how_it_was_made}</p>
+              <h4 className="text-xs font-semibold text-[#EDE2D6] mb-1">این ویدیو چگونه ساخته شده است؟</h4>
+              <p className="text-[13px] text-[#CEC0B1]">{hr.how_it_was_made}</p>
             </div>
             <div className="border-t border-white/[0.06] pt-3">
-              <h4 className="text-xs font-semibold text-[#E2E6EE] mb-1">چرا لحظات کلیدی جذاب هستند؟</h4>
-              <p className="text-[13px] text-[#C6CCD8]">{hr.why_it_works}</p>
+              <h4 className="text-xs font-semibold text-[#EDE2D6] mb-1">چرا لحظات کلیدی جذاب هستند؟</h4>
+              <p className="text-[13px] text-[#CEC0B1]">{hr.why_it_works}</p>
             </div>
             <div className="border-t border-white/[0.06] pt-3">
-              <h4 className="text-xs font-semibold text-[#E2E6EE] mb-1">راهنمای بازسازی خلاقانه (بدون کپی‌برداری)</h4>
-              <p className="text-[13px] text-[#C6CCD8]">{hr.recreation_guide}</p>
+              <h4 className="text-xs font-semibold text-[#EDE2D6] mb-1">راهنمای بازسازی خلاقانه (بدون کپی‌برداری)</h4>
+              <p className="text-[13px] text-[#CEC0B1]">{hr.recreation_guide}</p>
               {hr.target_tool_notes && (
-                <p className="mt-2 text-xs text-[#9BA3B4]">{hr.target_tool_notes}</p>
+                <p className="mt-2 text-xs text-[#AD9B8B]">{hr.target_tool_notes}</p>
               )}
             </div>
           </section>
 
           {/* Global Style */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-[#F1F3F6]">هویت بصری و سبکی</h3>
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#FBF4ED]">هویت بصری و سبکی</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-6">
-              <div className="rounded-md bg-[#0E1014] p-3 border border-white/[0.06]"><strong className="text-[#F1F3F6] block mb-0.5">فضای بصری</strong><span className="text-[#C6CCD8]">{pkg.global_style.visual_mood}</span></div>
-              <div className="rounded-md bg-[#0E1014] p-3 border border-white/[0.06]"><strong className="text-[#F1F3F6] block mb-0.5">پالت رنگ و نور</strong><span className="text-[#C6CCD8]">{pkg.global_style.color_palette} — {pkg.global_style.lighting_style}</span></div>
-              <div className="rounded-md bg-[#0E1014] p-3 border border-white/[0.06]"><strong className="text-[#F1F3F6] block mb-0.5">ریتم و پیسینگ</strong><span className="text-[#C6CCD8]">{pkg.global_style.pacing_profile}</span></div>
-              <div className="rounded-md bg-[#0E1014] p-3 border border-white/[0.06]"><strong className="text-[#F1F3F6] block mb-0.5">هویت صوتی و تایپوگرافی</strong><span className="text-[#C6CCD8]">{pkg.global_style.audio_identity} · {pkg.global_style.typography_style}</span></div>
+              <div className="rounded-md bg-[#120D0B] p-3 border border-white/[0.06]"><strong className="text-[#FBF4ED] block mb-0.5">فضای بصری</strong><span className="text-[#CEC0B1]">{pkg.global_style.visual_mood}</span></div>
+              <div className="rounded-md bg-[#120D0B] p-3 border border-white/[0.06]"><strong className="text-[#FBF4ED] block mb-0.5">پالت رنگ و نور</strong><span className="text-[#CEC0B1]">{pkg.global_style.color_palette} — {pkg.global_style.lighting_style}</span></div>
+              <div className="rounded-md bg-[#120D0B] p-3 border border-white/[0.06]"><strong className="text-[#FBF4ED] block mb-0.5">ریتم و پیسینگ</strong><span className="text-[#CEC0B1]">{pkg.global_style.pacing_profile}</span></div>
+              <div className="rounded-md bg-[#120D0B] p-3 border border-white/[0.06]"><strong className="text-[#FBF4ED] block mb-0.5">هویت صوتی و تایپوگرافی</strong><span className="text-[#CEC0B1]">{pkg.global_style.audio_identity} · {pkg.global_style.typography_style}</span></div>
             </div>
           </section>
 
           {/* Stage 11 Quality Checklist */}
           {pkg.quality_checklist.length > 0 && (
-            <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#F1F3F6]">کنترل کیفیت گزارش (مرحله ۱۱)</h3>
+            <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-[#FBF4ED]">کنترل کیفیت گزارش (مرحله ۱۱)</h3>
               <div className="divide-y divide-white/[0.06]">
                 {pkg.quality_checklist.map((q, i) => (
                   <div key={i} className="flex items-start gap-2.5 py-2.5 text-xs">
@@ -167,8 +167,8 @@ export function DissectionHumanReportPanel({
                       <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
                     )}
                     <div className="space-y-0.5">
-                      <p className="font-medium text-[#E2E6EE]">{q.check}</p>
-                      <p className="text-[#9BA3B4] leading-5">{q.note}</p>
+                      <p className="font-medium text-[#EDE2D6]">{q.check}</p>
+                      <p className="text-[#AD9B8B] leading-5">{q.note}</p>
                     </div>
                   </div>
                 ))}
@@ -181,13 +181,13 @@ export function DissectionHumanReportPanel({
       {tab === "shots" && (
         <div className="space-y-4">
           {entry.sourceType === "youtube" && (
-            <p className="rounded-md border border-white/[0.08] bg-[#141820] px-3.5 py-2.5 text-xs text-[#9BA3B4] leading-6">
+            <p className="rounded-md border border-white/[0.08] bg-[#1A1310] px-3.5 py-2.5 text-xs text-[#AD9B8B] leading-6">
               به دلیل محدودیت امنیتی CORS در مرورگر، استخراج تصویر فریم از پخش‌کننده‌ی یوتیوب امکان‌پذیر نیست؛ روی هر زمان کلیک کنید تا ویدیو دقیقاً به همان ثانیه بپرد. (برای ویدیوهای آپلودشده، فریم‌های واقعی استخراج و نمایش داده می‌شوند.)
             </p>
           )}
 
           {pkg.shots.length === 0 && (
-            <p className="text-xs text-[#8C95A8] py-8 text-center">نمایی ثبت نشده است.</p>
+            <p className="text-xs text-[#9D8B7B] py-8 text-center">نمایی ثبت نشده است.</p>
           )}
 
           {pkg.shots.map((shot) => {
@@ -196,7 +196,7 @@ export function DissectionHumanReportPanel({
               <details
                 key={shot.id}
                 open={shot.id === pkg.shots[0]?.id}
-                className="group rounded-lg border border-white/[0.08] bg-[#141820] overflow-hidden"
+                className="group rounded-lg border border-white/[0.08] bg-[#1A1310] overflow-hidden"
               >
                 <summary className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 cursor-pointer list-none hover:bg-white/[0.02]">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -211,12 +211,12 @@ export function DissectionHumanReportPanel({
                       {fmtSec(shot.start_seconds)}–{fmtSec(shot.end_seconds)}
                       {shot.is_approximate ? "~" : ""}
                     </button>
-                    <span className="text-sm font-semibold text-[#F1F3F6] truncate">
+                    <span className="text-sm font-semibold text-[#FBF4ED] truncate">
                       {shot.id}: {shot.shot_type_and_framing || shot.subjects_and_setting}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px] shrink-0">
-                    <span className="rounded border border-white/[0.1] bg-[#0E1014] px-2 py-0.5 text-[#C6CCD8]">
+                    <span className="rounded border border-white/[0.1] bg-[#120D0B] px-2 py-0.5 text-[#CEC0B1]">
                       {shot.change_kind}
                     </span>
                     <span className={`rounded border px-2 py-0.5 ${confidenceBadge(shot.confidence)}`}>
@@ -233,18 +233,18 @@ export function DissectionHumanReportPanel({
                       className="w-full max-w-sm rounded-md border border-white/[0.1]"
                     />
                   )}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[#C6CCD8]">
-                    <div><strong className="text-[#F1F3F6]">دیده و شنیده:</strong> {shot.what_seen_or_heard}</div>
-                    <div><strong className="text-[#F1F3F6]">سوژه و محیط:</strong> {shot.subjects_and_setting}</div>
-                    <div><strong className="text-[#F1F3F6]">نوع نما و قاب:</strong> {shot.shot_type_and_framing}</div>
-                    <div><strong className="text-[#F1F3F6]">زاویه و حرکت دوربین:</strong> {shot.camera_angle_and_movement}</div>
-                    <div><strong className="text-[#F1F3F6]">زوم / تغییر قاب:</strong> {shot.frame_change_or_zoom}</div>
-                    <div><strong className="text-[#F1F3F6]">نور، رنگ و فضا:</strong> {shot.lighting_and_color}</div>
-                    <div><strong className="text-[#F1F3F6]">کات، ترنزیشن و سرعت:</strong> {shot.cut_transition_effect_speed}</div>
-                    <div><strong className="text-[#F1F3F6]">متن، زیرنویس و گرافیک:</strong> {shot.onscreen_text_and_graphics}</div>
-                    <div><strong className="text-[#F1F3F6]">موسیقی، گفتار و افکت صدا:</strong> {shot.audio_changes}</div>
-                    <div><strong className="text-[#F1F3F6]">نقش در روایت و اثر:</strong> {shot.narrative_role_and_effect}</div>
-                    <div className="sm:col-span-2 rounded-md bg-[#0E1014] border border-white/[0.06] p-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[#CEC0B1]">
+                    <div><strong className="text-[#FBF4ED]">دیده و شنیده:</strong> {shot.what_seen_or_heard}</div>
+                    <div><strong className="text-[#FBF4ED]">سوژه و محیط:</strong> {shot.subjects_and_setting}</div>
+                    <div><strong className="text-[#FBF4ED]">نوع نما و قاب:</strong> {shot.shot_type_and_framing}</div>
+                    <div><strong className="text-[#FBF4ED]">زاویه و حرکت دوربین:</strong> {shot.camera_angle_and_movement}</div>
+                    <div><strong className="text-[#FBF4ED]">زوم / تغییر قاب:</strong> {shot.frame_change_or_zoom}</div>
+                    <div><strong className="text-[#FBF4ED]">نور، رنگ و فضا:</strong> {shot.lighting_and_color}</div>
+                    <div><strong className="text-[#FBF4ED]">کات، ترنزیشن و سرعت:</strong> {shot.cut_transition_effect_speed}</div>
+                    <div><strong className="text-[#FBF4ED]">متن، زیرنویس و گرافیک:</strong> {shot.onscreen_text_and_graphics}</div>
+                    <div><strong className="text-[#FBF4ED]">موسیقی، گفتار و افکت صدا:</strong> {shot.audio_changes}</div>
+                    <div><strong className="text-[#FBF4ED]">نقش در روایت و اثر:</strong> {shot.narrative_role_and_effect}</div>
+                    <div className="sm:col-span-2 rounded-md bg-[#120D0B] border border-white/[0.06] p-2.5">
                       <strong className="text-amber-300">مشکل احتمالی و پیشنهاد بهبود:</strong>{" "}
                       <span>{shot.issues_and_improvement}</span>
                     </div>
@@ -255,8 +255,8 @@ export function DissectionHumanReportPanel({
           })}
 
           {pkg.timeline.length > 0 && (
-            <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2">
-              <h3 className="text-sm font-semibold text-[#F1F3F6]">نمای کلی تایم‌لاین</h3>
+            <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2">
+              <h3 className="text-sm font-semibold text-[#FBF4ED]">نمای کلی تایم‌لاین</h3>
               <div className="divide-y divide-white/[0.06]">
                 {pkg.timeline.map((t) => (
                   <div key={t.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
@@ -269,11 +269,11 @@ export function DissectionHumanReportPanel({
                         >
                           {fmtSec(t.start_seconds)}–{fmtSec(t.end_seconds)}
                         </button>
-                        <span className="font-semibold text-[#F1F3F6]">{t.phase}: {t.title}</span>
+                        <span className="font-semibold text-[#FBF4ED]">{t.phase}: {t.title}</span>
                       </div>
-                      <p className="text-[#9BA3B4] leading-5">{t.description}</p>
+                      <p className="text-[#AD9B8B] leading-5">{t.description}</p>
                     </div>
-                    <span className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-[#9BA3B4] shrink-0">
+                    <span className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-[#AD9B8B] shrink-0">
                       {t.evidence_type}
                     </span>
                   </div>
@@ -287,30 +287,30 @@ export function DissectionHumanReportPanel({
       {tab === "camera_edit" && (
         <div className="space-y-5">
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[#F1F3F6] flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-[#FBF4ED] flex items-center gap-2">
               <Film className="h-4 w-4 text-[#D62839]" />
               <span>تحلیل فیلم‌برداری و زبان تصویر (قالب ۵ بخشی)</span>
             </h3>
             {pkg.camera_and_composition.map((c, idx) => (
-              <div key={idx} className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2 text-xs leading-6">
+              <div key={idx} className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2 text-xs leading-6">
                 <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold text-[#F1F3F6]">{c.technique}</h4>
+                  <h4 className="text-sm font-semibold text-[#FBF4ED]">{c.technique}</h4>
                   <span className={`rounded border px-2 py-0.5 text-[11px] ${confidenceBadge(c.confidence)}`}>
                     اطمینان: {c.confidence}
                   </span>
                 </div>
-                <p><strong className="text-[#E2E6EE]">چه چیزی دیده می‌شود:</strong> <span className="text-[#C6CCD8]">{c.what_is_seen}</span></p>
-                <p><strong className="text-[#E2E6EE]">چرا استفاده شده:</strong> <span className="text-[#C6CCD8]">{c.why_used}</span></p>
-                <p><strong className="text-[#E2E6EE]">چگونه مشابه آن را بسازیم:</strong> <span className="text-[#C6CCD8]">{c.how_to_recreate}</span></p>
-                <p><strong className="text-[#E2E6EE]">تنظیمات و ابزار:</strong> <span className="text-[#C6CCD8]">{c.settings_or_tools}</span></p>
-                <p><strong className="text-[#FCA5A5]">اشتباهاتی که باید از آن پرهیز کرد:</strong> <span className="text-[#C6CCD8]">{c.mistakes_to_avoid}</span></p>
+                <p><strong className="text-[#EDE2D6]">چه چیزی دیده می‌شود:</strong> <span className="text-[#CEC0B1]">{c.what_is_seen}</span></p>
+                <p><strong className="text-[#EDE2D6]">چرا استفاده شده:</strong> <span className="text-[#CEC0B1]">{c.why_used}</span></p>
+                <p><strong className="text-[#EDE2D6]">چگونه مشابه آن را بسازیم:</strong> <span className="text-[#CEC0B1]">{c.how_to_recreate}</span></p>
+                <p><strong className="text-[#EDE2D6]">تنظیمات و ابزار:</strong> <span className="text-[#CEC0B1]">{c.settings_or_tools}</span></p>
+                <p><strong className="text-[#FCA5A5]">اشتباهاتی که باید از آن پرهیز کرد:</strong> <span className="text-[#CEC0B1]">{c.mistakes_to_avoid}</span></p>
               </div>
             ))}
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-[#F1F3F6]">جزئیات مهندسی‌معکوس تدوین</h3>
-            <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#141820]">
+            <h3 className="text-sm font-semibold text-[#FBF4ED]">جزئیات مهندسی‌معکوس تدوین</h3>
+            <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#1A1310]">
               {pkg.editing_events.map((ev, idx) => (
                 <div key={idx} className="p-3.5 text-xs space-y-1 leading-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -322,16 +322,16 @@ export function DissectionHumanReportPanel({
                       >
                         {fmtSec(ev.start_seconds)}–{fmtSec(ev.end_seconds)}{ev.is_approximate ? "~" : ""}
                       </button>
-                      <span className="font-semibold text-[#F1F3F6]">{ev.event_type}</span>
+                      <span className="font-semibold text-[#FBF4ED]">{ev.event_type}</span>
                     </div>
                     <span className={`rounded border px-1.5 py-0.5 text-[10px] ${confidenceBadge(ev.confidence)}`}>
                       اطمینان: {ev.confidence}
                     </span>
                   </div>
-                  <p className="text-[#C6CCD8]">{ev.description}</p>
-                  <p className="text-[#9BA3B4]"><strong className="text-[#E2E6EE]">هدف:</strong> {ev.probable_purpose} | <strong className="text-[#E2E6EE]">روش اجرا:</strong> {ev.recreation_method}</p>
+                  <p className="text-[#CEC0B1]">{ev.description}</p>
+                  <p className="text-[#AD9B8B]"><strong className="text-[#EDE2D6]">هدف:</strong> {ev.probable_purpose} | <strong className="text-[#EDE2D6]">روش اجرا:</strong> {ev.recreation_method}</p>
                   {ev.alternatives_if_uncertain && (
-                    <p className="text-[#8C95A8]">احتمال‌های دیگر: {ev.alternatives_if_uncertain}</p>
+                    <p className="text-[#9D8B7B]">احتمال‌های دیگر: {ev.alternatives_if_uncertain}</p>
                   )}
                 </div>
               ))}
@@ -339,28 +339,28 @@ export function DissectionHumanReportPanel({
           </section>
 
           {pkg.visual_effects.length > 0 && (
-            <section className="space-y-2 rounded-lg border border-white/[0.08] bg-[#141820] p-4">
-              <h3 className="text-sm font-semibold text-[#F1F3F6]">جلوه‌های بصری (VFX)</h3>
+            <section className="space-y-2 rounded-lg border border-white/[0.08] bg-[#1A1310] p-4">
+              <h3 className="text-sm font-semibold text-[#FBF4ED]">جلوه‌های بصری (VFX)</h3>
               {pkg.visual_effects.map((fx, i) => (
-                <div key={i} className="border-t border-white/[0.06] pt-2 text-xs leading-6 text-[#C6CCD8]">
+                <div key={i} className="border-t border-white/[0.06] pt-2 text-xs leading-6 text-[#CEC0B1]">
                   <button type="button" onClick={() => onSeek(fx.start_seconds)} className="font-mono text-[#FCA5A5] ml-2 cursor-pointer tabular-time">
                     {fmtSec(fx.start_seconds)}–{fmtSec(fx.end_seconds)}
                   </button>
-                  <strong className="text-[#F1F3F6]">{fx.effect_name}:</strong> {fx.description} — <span className="text-[#9BA3B4]">بازسازی: {fx.recreation_method}</span>
+                  <strong className="text-[#FBF4ED]">{fx.effect_name}:</strong> {fx.description} — <span className="text-[#AD9B8B]">بازسازی: {fx.recreation_method}</span>
                 </div>
               ))}
             </section>
           )}
 
           {pkg.text_and_graphics.length > 0 && (
-            <section className="space-y-2 rounded-lg border border-white/[0.08] bg-[#141820] p-4">
-              <h3 className="text-sm font-semibold text-[#F1F3F6]">متن، زیرنویس و گرافیک</h3>
+            <section className="space-y-2 rounded-lg border border-white/[0.08] bg-[#1A1310] p-4">
+              <h3 className="text-sm font-semibold text-[#FBF4ED]">متن، زیرنویس و گرافیک</h3>
               {pkg.text_and_graphics.map((tg, i) => (
-                <div key={i} className="border-t border-white/[0.06] pt-2 text-xs leading-6 text-[#C6CCD8]">
+                <div key={i} className="border-t border-white/[0.06] pt-2 text-xs leading-6 text-[#CEC0B1]">
                   <button type="button" onClick={() => onSeek(tg.start_seconds)} className="font-mono text-[#FCA5A5] ml-2 cursor-pointer tabular-time">
                     {fmtSec(tg.start_seconds)}–{fmtSec(tg.end_seconds)}
                   </button>
-                  <strong className="text-[#F1F3F6]">{tg.element_kind}:</strong> {tg.content_summary} · <span className="text-[#9BA3B4]">{tg.animation_and_placement} | خوانایی: {tg.readability_note}</span>
+                  <strong className="text-[#FBF4ED]">{tg.element_kind}:</strong> {tg.content_summary} · <span className="text-[#AD9B8B]">{tg.animation_and_placement} | خوانایی: {tg.readability_note}</span>
                 </div>
               ))}
             </section>
@@ -371,9 +371,9 @@ export function DissectionHumanReportPanel({
       {tab === "assets_audio" && (
         <div className="space-y-5">
           {/* Music independent analysis */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5 text-xs leading-6">
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5 text-xs leading-6">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#F1F3F6] flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-[#FBF4ED] flex items-center gap-2">
                 <Music className="h-4 w-4 text-[#D62839]" />
                 <span>تحلیل مستقل موسیقی و میکس</span>
               </h3>
@@ -381,19 +381,19 @@ export function DissectionHumanReportPanel({
                 اطمینان: {pkg.music_analysis.confidence}
               </span>
             </div>
-            <p><strong className="text-[#F1F3F6]">فضا و حس:</strong> <span className="text-[#C6CCD8]">{pkg.music_analysis.presence_and_mood}</span></p>
-            <p><strong className="text-[#F1F3F6]">تغییرات انرژی:</strong> <span className="text-[#C6CCD8]">{pkg.music_analysis.energy_changes}</span></p>
-            <p><strong className="text-[#F1F3F6]">ضرب و تأکیدها:</strong> <span className="text-[#C6CCD8]">{pkg.music_analysis.beat_and_accent_notes}</span></p>
-            <p><strong className="text-[#F1F3F6]">بلندی، وضوح و ایرادها:</strong> <span className="text-[#C6CCD8]">{pkg.music_analysis.loudness_clarity_issues}</span></p>
-            <p><strong className="text-[#F1F3F6]">لایه‌بندی صدا:</strong> <span className="text-[#C6CCD8]">{pkg.music_analysis.layering_and_mix}</span></p>
+            <p><strong className="text-[#FBF4ED]">فضا و حس:</strong> <span className="text-[#CEC0B1]">{pkg.music_analysis.presence_and_mood}</span></p>
+            <p><strong className="text-[#FBF4ED]">تغییرات انرژی:</strong> <span className="text-[#CEC0B1]">{pkg.music_analysis.energy_changes}</span></p>
+            <p><strong className="text-[#FBF4ED]">ضرب و تأکیدها:</strong> <span className="text-[#CEC0B1]">{pkg.music_analysis.beat_and_accent_notes}</span></p>
+            <p><strong className="text-[#FBF4ED]">بلندی، وضوح و ایرادها:</strong> <span className="text-[#CEC0B1]">{pkg.music_analysis.loudness_clarity_issues}</span></p>
+            <p><strong className="text-[#FBF4ED]">لایه‌بندی صدا:</strong> <span className="text-[#CEC0B1]">{pkg.music_analysis.layering_and_mix}</span></p>
             {pkg.music_analysis.limitations && (
               <p className="text-amber-300/90">محدودیت صوتی: {pkg.music_analysis.limitations}</p>
             )}
           </section>
 
           {/* Audio Map */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5">
-            <h3 className="text-sm font-semibold text-[#F1F3F6] flex items-center gap-2">
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5">
+            <h3 className="text-sm font-semibold text-[#FBF4ED] flex items-center gap-2">
               <Volume2 className="h-4 w-4 text-[#D62839]" />
               <span>نقشه‌ی صوتی زمان‌بندی‌شده</span>
             </h3>
@@ -405,42 +405,42 @@ export function DissectionHumanReportPanel({
                       <button type="button" onClick={() => onSeek(a.start_seconds)} className="font-mono text-[#FCA5A5] cursor-pointer tabular-time">
                         {fmtSec(a.start_seconds)}–{fmtSec(a.end_seconds)}
                       </button>
-                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[#E2E6EE]">{a.audio_type}</span>
+                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[#EDE2D6]">{a.audio_type}</span>
                     </div>
                     <span className={`rounded border px-1.5 py-0.5 text-[10px] ${priorityBadge(a.priority)}`}>
                       {a.priority}
                     </span>
                   </div>
-                  <p className="text-[#C6CCD8]">{a.description}</p>
-                  <p className="text-[#9BA3B4]">همزمانی: {a.sync_with_visual} | بازسازی: {a.recreation_method}</p>
+                  <p className="text-[#CEC0B1]">{a.description}</p>
+                  <p className="text-[#AD9B8B]">همزمانی: {a.sync_with_visual} | بازسازی: {a.recreation_method}</p>
                 </div>
               ))}
             </div>
           </section>
 
           {/* Memes & GIFs */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#F1F3F6]">میم‌ها، GIFها و عناصر مکمل شناسایی‌شده</h3>
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-[#FBF4ED]">میم‌ها، GIFها و عناصر مکمل شناسایی‌شده</h3>
             {pkg.memes_and_gifs.length === 0 ? (
-              <p className="text-xs text-[#8C95A8]">در این ویدیو میم یا تصویر واکنشی مشخصی ثبت نشد.</p>
+              <p className="text-xs text-[#9D8B7B]">در این ویدیو میم یا تصویر واکنشی مشخصی ثبت نشد.</p>
             ) : (
               pkg.memes_and_gifs.map((mg, i) => (
-                <div key={i} className="rounded-md border border-white/[0.06] bg-[#0E1014] p-3 text-xs space-y-1.5 leading-6">
+                <div key={i} className="rounded-md border border-white/[0.06] bg-[#120D0B] p-3 text-xs space-y-1.5 leading-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => onSeek(mg.start_seconds)} className="font-mono text-[#FCA5A5] cursor-pointer tabular-time">
                         {fmtSec(mg.start_seconds)}–{fmtSec(mg.end_seconds)}
                       </button>
-                      <strong className="text-[#F1F3F6]">{mg.kind}</strong>
+                      <strong className="text-[#FBF4ED]">{mg.kind}</strong>
                     </div>
                     <span className="text-[11px] text-amber-300">{mg.source_status}</span>
                   </div>
-                  <p className="text-[#C6CCD8]">{mg.description} — نقش: {mg.role_in_scene}</p>
+                  <p className="text-[#CEC0B1]">{mg.description} — نقش: {mg.role_in_scene}</p>
                   {mg.search_keywords.length > 0 && (
-                    <p className="text-[#9BA3B4]">کلیدواژه‌های جست‌وجو: <span className="text-[#E2E6EE]">{mg.search_keywords.join("، ")}</span></p>
+                    <p className="text-[#AD9B8B]">کلیدواژه‌های جست‌وجو: <span className="text-[#EDE2D6]">{mg.search_keywords.join("، ")}</span></p>
                   )}
-                  <p className="text-[#9BA3B4]">ساخت جایگزین اصیل: {mg.alternative_creation}</p>
-                  <p className="text-[11px] text-[#8C95A8]">حقوقی/مجوز: {mg.legal_note}</p>
+                  <p className="text-[#AD9B8B]">ساخت جایگزین اصیل: {mg.alternative_creation}</p>
+                  <p className="text-[11px] text-[#9D8B7B]">حقوقی/مجوز: {mg.legal_note}</p>
                 </div>
               ))
             )}
@@ -451,9 +451,9 @@ export function DissectionHumanReportPanel({
       {tab === "hook_critique" && (
         <div className="space-y-5">
           {/* Hook */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5 text-xs leading-6">
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5 text-xs leading-6">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#F1F3F6]">قلاب ابتدایی و روان‌شناسی توجه</h3>
+              <h3 className="text-sm font-semibold text-[#FBF4ED]">قلاب ابتدایی و روان‌شناسی توجه</h3>
               <button
                 type="button"
                 onClick={() => onSeek(pkg.hook_analysis.main_hook_seconds)}
@@ -462,9 +462,9 @@ export function DissectionHumanReportPanel({
                 قلاب: {fmtSec(pkg.hook_analysis.main_hook_seconds)}
               </button>
             </div>
-            <p><strong className="text-[#F1F3F6]">اولین تصویر/جمله/صدا:</strong> <span className="text-[#C6CCD8]">{pkg.hook_analysis.first_visual_line_sound}</span></p>
-            <p><strong className="text-[#F1F3F6]">وعده یا کنجکاوی:</strong> <span className="text-[#C6CCD8]">{pkg.hook_analysis.initial_curiosity_or_promise}</span></p>
-            <p><strong className="text-[#F1F3F6]">سرعت ورود:</strong> <span className="text-[#C6CCD8]">{pkg.hook_analysis.is_opening_fast_or_slow}</span></p>
+            <p><strong className="text-[#FBF4ED]">اولین تصویر/جمله/صدا:</strong> <span className="text-[#CEC0B1]">{pkg.hook_analysis.first_visual_line_sound}</span></p>
+            <p><strong className="text-[#FBF4ED]">وعده یا کنجکاوی:</strong> <span className="text-[#CEC0B1]">{pkg.hook_analysis.initial_curiosity_or_promise}</span></p>
+            <p><strong className="text-[#FBF4ED]">سرعت ورود:</strong> <span className="text-[#CEC0B1]">{pkg.hook_analysis.is_opening_fast_or_slow}</span></p>
             <p className="text-[11px] text-amber-300/90">{pkg.retention_analysis.qualitative_disclaimer}</p>
           </section>
 
@@ -472,30 +472,30 @@ export function DissectionHumanReportPanel({
           <section className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-6">
             <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-1.5">
               <h4 className="font-semibold text-emerald-300">حفظ شود</h4>
-              <ul className="list-disc pr-4 space-y-1 text-[#C6CCD8]">
+              <ul className="list-disc pr-4 space-y-1 text-[#CEC0B1]">
                 {pkg.retention_analysis.keep_techniques.map((t, i) => <li key={i}>{t}</li>)}
               </ul>
             </div>
             <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-1.5">
               <h4 className="font-semibold text-amber-300">اصلاح شود</h4>
-              <ul className="list-disc pr-4 space-y-1 text-[#C6CCD8]">
+              <ul className="list-disc pr-4 space-y-1 text-[#CEC0B1]">
                 {pkg.retention_analysis.fix_techniques.map((t, i) => <li key={i}>{t}</li>)}
               </ul>
             </div>
             <div className="rounded-lg border border-[#D62839]/30 bg-[#D62839]/5 p-3.5 space-y-1.5">
               <h4 className="font-semibold text-[#FCA5A5]">حذف یا جایگزین شود</h4>
-              <ul className="list-disc pr-4 space-y-1 text-[#C6CCD8]">
+              <ul className="list-disc pr-4 space-y-1 text-[#CEC0B1]">
                 {pkg.retention_analysis.remove_or_replace_techniques.map((t, i) => <li key={i}>{t}</li>)}
               </ul>
             </div>
           </section>
 
           {/* Strict Critique Issues (4 parts each) */}
-          <section className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-[#F1F3F6]">نقد تخصصی و رفع ایرادها</h3>
+          <section className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-3">
+            <h3 className="text-sm font-semibold text-[#FBF4ED]">نقد تخصصی و رفع ایرادها</h3>
             <div className="space-y-2.5">
               {pkg.identified_issues.map((iss) => (
-                <div key={iss.id} className="rounded-md border border-white/[0.06] bg-[#0E1014] p-3 text-xs space-y-1.5 leading-6">
+                <div key={iss.id} className="rounded-md border border-white/[0.06] bg-[#120D0B] p-3 text-xs space-y-1.5 leading-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <button
@@ -505,16 +505,16 @@ export function DissectionHumanReportPanel({
                       >
                         {fmtSec(iss.start_seconds)}–{fmtSec(iss.end_seconds)}
                       </button>
-                      <strong className="text-[#F1F3F6]">{iss.issue}</strong>
+                      <strong className="text-[#FBF4ED]">{iss.issue}</strong>
                     </div>
                     <div className="flex items-center gap-1.5 text-[10px]">
-                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[#C6CCD8]">شدت: {iss.severity}</span>
+                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[#CEC0B1]">شدت: {iss.severity}</span>
                       <span className={`rounded border px-1.5 py-0.5 ${priorityBadge(iss.priority)}`}>
                         {iss.priority}
                       </span>
                     </div>
                   </div>
-                  <p className="text-[#C6CCD8]"><strong className="text-[#E2E6EE]">محل:</strong> {iss.location_label} — <strong className="text-[#E2E6EE]">دلیل تشخیص:</strong> {iss.detection_reason}</p>
+                  <p className="text-[#CEC0B1]"><strong className="text-[#EDE2D6]">محل:</strong> {iss.location_label} — <strong className="text-[#EDE2D6]">دلیل تشخیص:</strong> {iss.detection_reason}</p>
                   <p className="text-emerald-300/90"><strong className="text-emerald-200">دستور پیشگیری:</strong> {iss.prevention_instruction}</p>
                 </div>
               ))}
@@ -546,7 +546,7 @@ export function DissectionAiPackagePanel({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#141820] p-1">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#1A1310] p-1">
           {[
             { id: "prompt" as const, label: "پرامپت اصلی و محدودیت‌ها" },
             { id: "scenes" as const, label: `صحنه‌ها (${pkg.scene_prompts.length})` },
@@ -558,7 +558,7 @@ export function DissectionAiPackagePanel({
               type="button"
               onClick={() => setSub(t.id)}
               className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap ${
-                sub === t.id ? "bg-[#242A36] text-[#F1F3F6]" : "text-[#8C95A8] hover:text-[#E2E6EE]"
+                sub === t.id ? "bg-[#33261F] text-[#FBF4ED]" : "text-[#9D8B7B] hover:text-[#EDE2D6]"
               }`}
             >
               {t.label}
@@ -578,7 +578,7 @@ export function DissectionAiPackagePanel({
           <button
             type="button"
             onClick={onDownloadJson}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-[#1E2430] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-[#1A1310] px-3 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-[#2A201B] cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             <span>دریافت JSON</span>
@@ -588,8 +588,8 @@ export function DissectionAiPackagePanel({
 
       {sub === "prompt" && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2">
-            <label htmlFor="master-dissect-prompt" className="flex items-center gap-2 text-sm font-semibold text-[#F1F3F6]">
+          <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2">
+            <label htmlFor="master-dissect-prompt" className="flex items-center gap-2 text-sm font-semibold text-[#FBF4ED]">
               <Sparkles className="h-4 w-4 text-[#D62839]" />
               <span>پرامپت اصلی قابل ویرایش برای هوش مصنوعی سازنده‌ی ویدیو</span>
             </label>
@@ -598,14 +598,14 @@ export function DissectionAiPackagePanel({
               rows={9}
               value={entry.editablePrompt ?? pkg.generation_prompt}
               onChange={(e) => onUpdatePrompt(e.target.value)}
-              className="w-full rounded-md border border-white/[0.12] bg-[#0E1014] p-3 text-xs sm:text-sm leading-7 text-[#E2E6EE] focus:border-[#D62839] focus:outline-none"
+              className="w-full rounded-md border border-white/[0.12] bg-[#120D0B] p-3 text-xs sm:text-sm leading-7 text-[#EDE2D6] focus:border-[#D62839] focus:outline-none"
             />
           </div>
 
           {pkg.negative_constraints.length > 0 && (
             <div className="rounded-lg border border-[#D62839]/30 bg-[#D62839]/5 p-4 space-y-2">
               <h4 className="text-sm font-semibold text-[#FCA5A5]">فهرست جلوگیری از خطا (Negative Constraints)</h4>
-              <ul className="list-disc pr-5 space-y-1 text-xs leading-6 text-[#D8DDE6]">
+              <ul className="list-disc pr-5 space-y-1 text-xs leading-6 text-[#E0D4C7]">
                 {pkg.negative_constraints.map((c, i) => (
                   <li key={i}>{c}</li>
                 ))}
@@ -618,21 +618,21 @@ export function DissectionAiPackagePanel({
       {sub === "scenes" && (
         <div className="space-y-3">
           {pkg.scene_prompts.map((sc) => (
-            <div key={sc.scene_id} className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2 text-xs leading-6">
+            <div key={sc.scene_id} className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2 text-xs leading-6">
               <div className="flex items-center justify-between gap-2">
-                <strong className="text-sm text-[#F1F3F6]">
+                <strong className="text-sm text-[#FBF4ED]">
                   {sc.scene_id} · {fmtSec(sc.start_seconds)}–{fmtSec(sc.end_seconds)} ({sc.duration_seconds}s)
                 </strong>
-                <span className="text-[#8C95A8]">{sc.cut_or_transition}</span>
+                <span className="text-[#9D8B7B]">{sc.cut_or_transition}</span>
               </div>
-              <p className="rounded-md bg-[#0E1014] border border-white/[0.06] p-3 text-[#E2E6EE]">
+              <p className="rounded-md bg-[#120D0B] border border-white/[0.06] p-3 text-[#EDE2D6]">
                 {sc.standalone_prompt}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#9BA3B4]">
-                <div><strong className="text-[#D8DDE6]">سوژه/حرکت:</strong> {sc.subject_and_action}</div>
-                <div><strong className="text-[#D8DDE6]">دوربین/نور/رنگ:</strong> {sc.shot_and_camera} · {sc.environment_lighting_color}</div>
-                <div><strong className="text-[#D8DDE6]">صدا/گرافیک:</strong> {sc.audio_and_music} · {sc.text_and_graphics}</div>
-                <div><strong className="text-[#D8DDE6]">تداوم:</strong> {sc.continuity_requirements}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[#AD9B8B]">
+                <div><strong className="text-[#E0D4C7]">سوژه/حرکت:</strong> {sc.subject_and_action}</div>
+                <div><strong className="text-[#E0D4C7]">دوربین/نور/رنگ:</strong> {sc.shot_and_camera} · {sc.environment_lighting_color}</div>
+                <div><strong className="text-[#E0D4C7]">صدا/گرافیک:</strong> {sc.audio_and_music} · {sc.text_and_graphics}</div>
+                <div><strong className="text-[#E0D4C7]">تداوم:</strong> {sc.continuity_requirements}</div>
               </div>
             </div>
           ))}
@@ -641,10 +641,10 @@ export function DissectionAiPackagePanel({
 
       {sub === "edit" && (
         <div className="space-y-4">
-          <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5">
-            <h4 className="text-sm font-semibold text-[#F1F3F6]">دستور اجرای تدوین</h4>
+          <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5">
+            <h4 className="text-sm font-semibold text-[#FBF4ED]">دستور اجرای تدوین</h4>
             {pkg.editing_instructions.map((ei, i) => (
-              <div key={i} className="border-t border-white/[0.06] pt-2.5 text-xs leading-6 text-[#C6CCD8]">
+              <div key={i} className="border-t border-white/[0.06] pt-2.5 text-xs leading-6 text-[#CEC0B1]">
                 <strong className="font-mono text-[#FCA5A5] tabular-time">
                   {fmtSec(ei.start_seconds)}–{fmtSec(ei.end_seconds)}
                 </strong>{" "}
@@ -654,17 +654,17 @@ export function DissectionAiPackagePanel({
           </div>
 
           {pkg.assets_and_sources.length > 0 && (
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5">
-              <h4 className="text-sm font-semibold text-[#F1F3F6]">فهرست منابع و دارایی‌های جایگزین</h4>
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5">
+              <h4 className="text-sm font-semibold text-[#FBF4ED]">فهرست منابع و دارایی‌های جایگزین</h4>
               {pkg.assets_and_sources.map((a) => (
-                <div key={a.asset_id} className="rounded-md bg-[#0E1014] border border-white/[0.06] p-3 text-xs space-y-1 leading-6">
+                <div key={a.asset_id} className="rounded-md bg-[#120D0B] border border-white/[0.06] p-3 text-xs space-y-1 leading-6">
                   <div className="flex flex-wrap justify-between gap-2">
-                    <strong className="text-[#F1F3F6]">{a.asset_id}: {a.type}</strong>
+                    <strong className="text-[#FBF4ED]">{a.asset_id}: {a.type}</strong>
                     <span className="text-amber-300">{a.source_status}</span>
                   </div>
-                  <p className="text-[#C6CCD8]">{a.description}</p>
-                  <p className="text-[#9BA3B4]">پرامپت جایگزین: {a.fallback_prompt}</p>
-                  <p className="text-[11px] text-[#8C95A8]">{a.legal_note}</p>
+                  <p className="text-[#CEC0B1]">{a.description}</p>
+                  <p className="text-[#AD9B8B]">پرامپت جایگزین: {a.fallback_prompt}</p>
+                  <p className="text-[11px] text-[#9D8B7B]">{a.legal_note}</p>
                 </div>
               ))}
             </div>
@@ -673,8 +673,8 @@ export function DissectionAiPackagePanel({
       )}
 
       {sub === "json" && (
-        <div className="rounded-lg border border-white/[0.08] bg-[#0B0D11] p-4 overflow-x-auto">
-          <pre dir="ltr" className="text-left font-mono text-[11px] leading-5 text-[#D8DDE6] whitespace-pre">
+        <div className="rounded-lg border border-white/[0.08] bg-[#0E0B0A] p-4 overflow-x-auto">
+          <pre dir="ltr" className="text-left font-mono text-[11px] leading-5 text-[#E0D4C7] whitespace-pre">
             {jsonText}
           </pre>
         </div>

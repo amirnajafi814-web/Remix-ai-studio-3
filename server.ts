@@ -11,6 +11,11 @@ import {
   sanitizeShortsList,
 } from "./src/utils/aiResponse.ts";
 import {
+  MOTION_GRAPHICS_STYLES,
+  sanitizeMotionGraphicsPlan,
+  type MotionGraphicsStyleId,
+} from "./src/utils/motionGraphicsPlanner.ts";
+import {
   STUDIO_FAST_CANDIDATES,
   STUDIO_REASONING_CANDIDATES,
   createInteractionWithFallback,
@@ -21,7 +26,14 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const isProduction = process.env.NODE_ENV === "production";
+const distDir = path.resolve(__dirname, "dist");
+const isDevScript =
+  process.env.npm_lifecycle_event === "dev" ||
+  process.env.NODE_ENV === "development";
+const isProduction =
+  !isDevScript &&
+  (process.env.NODE_ENV === "production" ||
+    fs.existsSync(path.join(distDir, "index.html")));
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -295,6 +307,7 @@ const AVAILABLE_RAMP_PRESETS = [
 ];
 
 const AVAILABLE_CHANNEL_MODES = [
+  "general",
   "football",
   "boardgame",
   "eating",
@@ -310,6 +323,8 @@ const AVAILABLE_CHANNEL_MODES = [
 ];
 
 const CHANNEL_MODE_HINTS: Record<string, string> = {
+  general:
+    "حالت عمومی / رندوم بدون مدل خاص کانال (به‌ویژه ویدیوهای کوتاه زیر ۵ دقیقه مثل ریلز، شورتز و کلیپ‌های متنوع). هیچ قالب ثابتی را تحمیل نکن؛ بر اساس متن دستور و محتوای ویدیو بهترین ریتم، کات، موشن‌گرافیک، ترنزیشن، زوم و صداگذاری را هوشمندانه انتخاب کن.",
   football:
     "سبک فوتبالی/PES و چالش «نجات منچستر / شیاطین سرخ» با دو دوربین گیم‌پلی + فیس‌کم دونفره. گل‌ها و فرصت‌های حساس را پررنگ کن، روی گل‌ها رمپ hero_slow بگذار، ترکیب و جدول را کوتاه و gameplay_full بگذار.",
   boardgame:
@@ -986,18 +1001,20 @@ async function createServer() {
 
       const activeChannelMode = AVAILABLE_CHANNEL_MODES.includes(String(channelMode))
         ? String(channelMode)
-        : "football";
+        : "general";
       const channelHint =
-        CHANNEL_MODE_HINTS[activeChannelMode] || CHANNEL_MODE_HINTS.football;
+        CHANNEL_MODE_HINTS[activeChannelMode] || CHANNEL_MODE_HINTS.general;
 
-      const userPrompt = (prompt || "").trim().slice(0, 8000);
+      // No artificial tight truncation on user instructions so long Tadvin-bin / multi-step prompts run intact
+      const userPrompt = (prompt || "").trim().slice(0, 40000);
       const videoDuration = Math.max(1, Number(duration) || 60);
       const isLongVideo = videoDuration >= 600; // >= 10 min
       const hasExplicitTarget =
         typeof targetMinutes === "number" && Number.isFinite(targetMinutes) && targetMinutes > 0;
       const safeTargetMinutes = hasExplicitTarget
-        ? Math.max(1, Math.min(50, Math.round(targetMinutes)))
+        ? Math.max(0.5, Math.min(50, Math.round(targetMinutes * 2) / 2))
         : null;
+      const isShortTarget = (safeTargetMinutes !== null && safeTargetMinutes <= 5) || videoDuration <= 300;
       const targetSec =
         safeTargetMinutes !== null
           ? Math.min(videoDuration, safeTargetMinutes * 60)
@@ -1030,14 +1047,23 @@ async function createServer() {
             .join("\n")
         : `کل ویدیو از 0s تا ${videoDuration.toFixed(1)}s`;
 
-      const systemInstruction = `تو یک تدوینگر حرفه‌ای یوتیوب برای یک کانال ایرانی پرانرژی هستی که هم ویدیوهای فوتبال/PES و هم ویدیوهای چالش و طنز (بازی رومیزی، کی سریع‌تر می‌خوره، جوک‌های چرت، بهترین خرید اقتصادی، دوبله خنده‌دار فیلم کوتاه) می‌سازد.
+      const targetLabel =
+        safeTargetMinutes !== null
+          ? safeTargetMinutes < 1
+            ? `${Math.round(safeTargetMinutes * 60)} ثانیه`
+            : `${safeTargetMinutes} دقیقه`
+          : `${Math.max(0.5, Math.round((targetSec / 60) * 10) / 10)} دقیقه`;
+
+      const systemInstruction = `تو یک تدوینگر و موشن‌دیزاینر ارشد یوتیوب، اینستاگرام ریلز و شورتز برای تولیدکنندگان محتوای فارسی هستی.
 حالت فعال کانال: ${channelHint}
-وظیفه تو این است که بر اساس دستور و زمان‌های فارسی کاربر، یک نقشه تدوین دقیق، پرانرژی و غیرمخرب (Edit Decision List) با نسبت 16:9 بسازی.
+${isShortTarget ? "توجه ویژه: این یک ویدیوی کوتاه/رندوم زیر ۵ دقیقه است! ریتم را بسیار تند و جذاب نگه دار، قلاب ۳ ثانیه اول بساز، سکوت‌ها را ببُر و از موشن‌گرافیک، تیتر کوتاه و ترنزیشن‌های مدرن بدون شلوغ‌کاری اضافه استفاده کن." : ""}
+وظیفه تو این است که بر اساس دستور، حس و زمان‌های فارسی کاربر، یک نقشه تدوین دقیق، پرانرژی، غیرمخرب و بدون محدودیت مصنوعی در جزئیات (Edit Decision List) بسازی.
 قوانین حیاتی:
 1. هدف مدت زمان و حفظ داستان ویدیو:
-   - خروجی نهایی حدود ${Math.round(targetSec / 60)} دقیقه باشد، اما هیچ اتفاق مهم، اوج هیجان، شوخی، باخت یا واکنش خنده‌دار صرفاً برای رسیدن به عدد دقیق حذف نشود!
+   - خروجی نهایی حدود ${targetLabel} (${Math.round(targetSec)} ثانیه) باشد، اما هیچ اتفاق مهم، اوج هیجان، شوخی، باخت یا واکنش خنده‌دار صرفاً برای رسیدن به عدد دقیق حذف نشود!
    - قسمت‌های تکراری، سکوت‌های طولانی و لحظات خسته‌کننده را keep: false بگذار تا در لیست «حذف‌شده‌ها» قابل بازگردانی باشد.
    - تمام بازه 0 تا ${videoDuration.toFixed(2)} ثانیه بدون هم‌پوشانی پوشش داده شود.
+   - اگر کاربر هیچ سبک خاصی نخواسته (حالت general / رندوم)، خودت بر اساس فریم‌ها و توضیح کاربر بهترین سبک ادیت، ریتم، رنگ و صدا را طراحی کن.
 2. چیدمان هوشمند دو دوربین (camMode):
    - "pip": حالت استاندارد (تصویر اصلی تمام‌صفحه + تصویر کوچک فیس‌کم دونفره در گوشه پایین).
    - "pip_zoom": در لحظات حساس، بلوف، موقعیت خطرناک و شوخی‌های خنده‌دار که می‌خواهیم واکنش چهره بزرگ‌تر دیده شود.
@@ -1081,8 +1107,8 @@ async function createServer() {
         `حالت کانال: ${activeChannelMode}`,
         `نام ویدیو: ${videoTitle || "ویدیوی کاربر"}`,
         `مدت کل ویدیو: ${fmtClock(videoDuration)} (${videoDuration.toFixed(1)} ثانیه)`,
-        hasExplicitTarget || isLongVideo
-          ? `مدت هدف خروجی یوتیوب: حدود ${safeTargetMinutes ?? Math.round(targetSec / 60)} دقیقه (${Math.round(targetSec)} ثانیه)`
+        hasExplicitTarget || isLongVideo || isShortTarget
+          ? `مدت هدف خروجی: حدود ${targetLabel} (${Math.round(targetSec)} ثانیه)`
           : "",
         keepPriorities ? `اولویت‌های نگه‌داشتن کاربر: ${keepPriorities}` : "",
         styleHint ? `سبک پیشنهادی: ${styleHint}` : "",
@@ -1098,7 +1124,7 @@ async function createServer() {
       > = [];
 
       if (Array.isArray(keyframes) && keyframes.length > 0) {
-        const limited = keyframes.slice(0, 6);
+        const limited = keyframes.slice(0, 12);
         for (const kf of limited) {
           const safeImg = validateSafeDataUrl(kf?.dataUrl);
           if (safeImg) {
@@ -1162,7 +1188,7 @@ async function createServer() {
                 : sfxId,
           };
         })
-        .slice(0, 24);
+        .slice(0, 100);
 
       const memeEvents = (
         Array.isArray(parsed.memeEvents) ? parsed.memeEvents : []
@@ -1187,7 +1213,7 @@ async function createServer() {
             end: Number(end.toFixed(2)),
             memeId,
             caption:
-              typeof m.caption === "string" ? m.caption.trim().slice(0, 60) : "",
+              typeof m.caption === "string" ? m.caption.trim().slice(0, 80) : "",
             x: Math.max(0.12, Math.min(0.88, Number(m.x) || 0.5)),
             y: Math.max(0.15, Math.min(0.85, Number(m.y) || 0.5)),
             scale: Math.max(0.5, Math.min(1.6, Number(m.scale) || 0.95)),
@@ -1196,7 +1222,7 @@ async function createServer() {
               : "pop",
           };
         })
-        .slice(0, 14);
+        .slice(0, 60);
 
       const textOverlays = (
         Array.isArray(parsed.textOverlays) ? parsed.textOverlays : []
@@ -1211,7 +1237,7 @@ async function createServer() {
             start + 0.6,
             Math.min(videoDuration, Number(t.end) || start + 2.4)
           );
-          const text = typeof t.text === "string" ? t.text.trim().slice(0, 90) : "";
+          const text = typeof t.text === "string" ? t.text.trim().slice(0, 120) : "";
           if (!text) return null;
           return {
             id: `ai-txt-${Date.now()}-${idx}`,
@@ -1223,21 +1249,21 @@ async function createServer() {
               : "bold_pop",
             x: Math.max(0.15, Math.min(0.85, Number(t.x) || 0.5)),
             y: Math.max(0.12, Math.min(0.9, Number(t.y) || 0.8)),
-            scale: Math.max(0.65, Math.min(1.6, Number(t.scale) || 1)),
+            scale: Math.max(0.65, Math.min(1.8, Number(t.scale) || 1)),
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
-        .slice(0, 18);
+        .slice(0, 100);
 
       const imageSuggestions = (
         Array.isArray(parsed.imageSuggestions) ? parsed.imageSuggestions : []
       )
         .map((item, idx) => {
           const img = item as Record<string, unknown>;
-          const title = typeof img.title === "string" ? img.title.trim().slice(0, 60) : "";
+          const title = typeof img.title === "string" ? img.title.trim().slice(0, 80) : "";
           const visualPrompt =
             typeof img.visualPrompt === "string"
-              ? img.visualPrompt.trim().slice(0, 500)
+              ? img.visualPrompt.trim().slice(0, 800)
               : "";
           if (!title || !visualPrompt) return null;
           return {
@@ -1246,14 +1272,14 @@ async function createServer() {
               Math.max(0, Math.min(videoDuration - 0.5, Number(img.time) || 0)).toFixed(2)
             ),
             duration: Number(
-              Math.max(1.5, Math.min(6, Number(img.duration) || 3)).toFixed(1)
+              Math.max(1.5, Math.min(8, Number(img.duration) || 3)).toFixed(1)
             ),
             title,
             caption:
-              typeof img.caption === "string" ? img.caption.trim().slice(0, 50) : title,
+              typeof img.caption === "string" ? img.caption.trim().slice(0, 80) : title,
             reason:
               typeof img.reason === "string"
-                ? img.reason.trim().slice(0, 140)
+                ? img.reason.trim().slice(0, 200)
                 : "برای توضیح بهتر و بامزه‌تر کردن این لحظه",
             visualPrompt,
             includeHosts: typeof img.includeHosts === "boolean" ? img.includeHosts : true,
@@ -1261,7 +1287,7 @@ async function createServer() {
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
-        .slice(0, 3);
+        .slice(0, 10);
 
       res.json({
         summary:
@@ -2316,6 +2342,192 @@ ${JSON.stringify(subtitlesSummary)}
     }
   });
 
+  // ============================================================
+  // Part 4: AI Motion Graphics Studio Endpoint (Shorts-grade kinetic edits)
+  // ============================================================
+  const ALLOWED_MOTION_OVERLAYS_SET = new Set([
+    "rec_badge",
+    "confetti",
+    "speed_lines",
+    "light_leak",
+    "floating_hearts",
+    "pulse_ring",
+    "matrix_rain",
+    "smoke_plume",
+    "lightning_bolt",
+    "explosion_burst",
+    "magic_particles",
+    "cartoon_burst",
+    "arrow_pointer",
+    "highlight_circle",
+    "highlight_box",
+    "comic_shock_lines",
+    "rain_fall",
+    "snow_fall",
+    "crying_tears",
+    "wind_gust_fx",
+    "fireworks_spark",
+    "falling_leaves",
+    "bubble_float",
+    "star_twinkle",
+  ]);
+  const ALLOWED_EXTENDED_TEXT_STYLES_SET = new Set([
+    ...AVAILABLE_TEXT_STYLES,
+    "text_3d",
+    "gradient_pop",
+    "outlined_shadow",
+    "glass_card",
+    "metallic_chrome",
+    "embossed",
+    "animated_bg",
+  ]);
+  const ALLOWED_FX_EFFECTS_SET = new Set(AVAILABLE_EFFECTS.filter((e) => e !== "none"));
+  const ALLOWED_FILTERS_SET = new Set(AVAILABLE_FILTERS);
+  const ALLOWED_TRANSITIONS_SET = new Set(AVAILABLE_TRANSITIONS.filter((t) => t !== "cut"));
+
+  app.post("/api/ai-motion-graphics", async (req, res) => {
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(503).json({
+          error:
+            "کلید GEMINI_API_KEY روی سرور تنظیم نشده است. لطفاً از بخش Settings > Secrets مقدار آن را اضافه کنید.",
+        });
+        return;
+      }
+
+      const body = req.body || {};
+      const videoDuration = Math.max(2, Math.min(43200, Number(body.duration) || 60));
+      const styleId = (
+        typeof body.styleId === "string" &&
+        MOTION_GRAPHICS_STYLES.some((s) => s.id === body.styleId)
+          ? body.styleId
+          : "random_auto"
+      ) as MotionGraphicsStyleId;
+      const styleConfig =
+        MOTION_GRAPHICS_STYLES.find((s) => s.id === styleId) || MOTION_GRAPHICS_STYLES[0];
+      const intensity = Math.max(0.35, Math.min(1.5, Number(body.intensity) || 1));
+      const includeAtmosphere = body.includeAtmosphere !== false;
+      const includeTransitions = body.includeTransitions !== false;
+      const includeSfx = body.includeSfx !== false;
+      const channelMode = AVAILABLE_CHANNEL_MODES.includes(String(body.channelMode))
+        ? String(body.channelMode)
+        : "general";
+      const channelHint = CHANNEL_MODE_HINTS[channelMode] || CHANNEL_MODE_HINTS.general;
+      const userPrompt =
+        typeof body.prompt === "string" && body.prompt.trim()
+          ? body.prompt.trim().slice(0, 12000)
+          : styleConfig.defaultPrompt;
+
+      const segmentsSummary = Array.isArray(body.segments)
+        ? body.segments.slice(0, 60).map((s: Record<string, unknown>) => ({
+            start: Number(s?.start) || 0,
+            end: Number(s?.end) || 0,
+            label: String(s?.label || "").slice(0, 80),
+            category: String(s?.category || "other").slice(0, 30),
+            keep: Boolean(s?.keep),
+          }))
+        : [];
+
+      const contentBlocks: Array<Record<string, unknown>> = [];
+      if (Array.isArray(body.keyframes)) {
+        for (const kf of body.keyframes.slice(0, 8)) {
+          const parsed = validateSafeDataUrl(kf?.dataUrl);
+          if (parsed) {
+            contentBlocks.push({
+              type: "image",
+              mime_type: parsed.mimeType,
+              data: parsed.data,
+            });
+          }
+        }
+      }
+
+      const instruction = `تو کارگردان موشن‌گرافیک و تدوینگر حرفه‌ای شورتز، ریلز و یوتیوب فارسی هستی.
+سبک موشن‌گرافیک: ${styleConfig.label} — ${styleConfig.shortDesc}
+سبک محتوا: ${channelHint}
+مدت کل ویدیو: ${videoDuration.toFixed(1)} ثانیه (حداقل ${Math.max(4, Math.min(18, Math.round(videoDuration / 8)))} لحظه گرافیکی جذاب بچین تا ویدیو زنده، پویا و مثل شورت ویدیوهای وایرال باشد)
+شدت افکت‌ها: ${Math.round(intensity * 100)}%
+ترنزیشن لایه‌ای: ${includeTransitions ? "بله" : "خیر (آرایه transitionClips خالی باشد)"}
+پوشش جوی/موشن (confetti, speed_lines, light_leak, rain_fall, snow_fall, fireworks_spark...): ${includeAtmosphere ? "بله" : "خیر (آرایه animatedOverlays خالی باشد)"}
+صداگذاری هماهنگ (SFX): ${includeSfx ? "بله" : "خیر (آرایه sfxEvents خالی باشد)"}
+
+پلان‌های تایم‌لاین:
+${JSON.stringify(segmentsSummary)}
+
+دستور کاربر:
+${userPrompt}
+
+قوانین دقیق:
+- تمام تایم‌ها بین 0 و ${videoDuration.toFixed(1)} باشند.
+- متن‌ها کوتاه، فارسی، پرانرژی و خوانا باشند (۲ تا ۵ کلمه).
+- برای هر textOverlay از animIn خلاقانه مثل elastic_pop، whip_zoom، glitch_flash، typewriter، word_by_word، combo_epic، flip_3d، stamp_drop و فونت فارسی مناسب (Lalezar، Vazirmatn، Sahel، Changa، Baloo Bhaijaan 2، Amiri، Readex Pro) استفاده کن.
+- فقط از شناسه‌های مجاز استفاده کن:
+  * text style: ${Array.from(ALLOWED_EXTENDED_TEXT_STYLES_SET).join(", ")}
+  * fx effect: ${Array.from(ALLOWED_FX_EFFECTS_SET).join(", ")}
+  * filter: ${AVAILABLE_FILTERS.join(", ")}
+  * transition: ${Array.from(ALLOWED_TRANSITIONS_SET).join(", ")}
+  * animatedOverlays kind: ${Array.from(ALLOWED_MOTION_OVERLAYS_SET).join(", ")}
+  * sfxId: ${AVAILABLE_SFX.join(", ")}`;
+
+      contentBlocks.push({ type: "text", text: instruction });
+
+      const motionSystem = `فقط یک شیء JSON معتبر برگردان (بدون هیچ متن اضافه یا markdown) با این ساختار:
+{
+  "summary": "خلاصه کوتاه و خودمونی فارسی از موشن‌گرافیک‌های طراحی‌شده",
+  "textOverlays": [{"start":0,"end":2.4,"text":"تیتر جذاب","style":"bold_pop","x":0.5,"y":0.22,"scale":1.15,"customColor":"#FBBF24","fontFamily":"Lalezar","animIn":"elastic_pop","animOut":"fade","aevfxStyle":"deep_glow"}],
+  "fxClips": [{"start":0,"end":1.8,"effect":"punch_in","filter":"warm","label":"زوم ضربه‌ای","intensity":0.9}],
+  "transitionClips": [{"start":2.8,"end":3.4,"transition":"zoom_punch","label":"زوم پانچ"}],
+  "animatedOverlays": [{"start":0,"end":3.2,"kind":"speed_lines","label":"خطوط سرعت","opacity":0.7,"intensity":0.9,"speed":1.2}],
+  "sfxEvents": [{"time":0.1,"sfxId":"whoosh","volume":0.75,"label":"ووش ورود","durationScale":1}]
+}`;
+
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "ai-motion-graphics",
+        candidates: STUDIO_FAST_CANDIDATES,
+        system_instruction: motionSystem,
+        input: contentBlocks,
+        timeoutMs: 65_000,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+        },
+      });
+
+      const parsed = safeParseJsonObject(interaction.output_text);
+      if (!parsed) {
+        res.status(502).json({
+          error: "پاسخ معتبری از استودیوی موشن‌گرافیک دریافت نشد. دوباره تلاش کنید.",
+        });
+        return;
+      }
+
+      const plan = sanitizeMotionGraphicsPlan(parsed, {
+        duration: videoDuration,
+        styleId,
+        intensity,
+        includeAtmosphere,
+        includeTransitions,
+        includeSfx,
+        allowedTextStyles: ALLOWED_EXTENDED_TEXT_STYLES_SET,
+        allowedEffects: ALLOWED_FX_EFFECTS_SET,
+        allowedFilters: ALLOWED_FILTERS_SET,
+        allowedTransitions: ALLOWED_TRANSITIONS_SET,
+        allowedOverlays: ALLOWED_MOTION_OVERLAYS_SET,
+        allowedSfx: ALLOWED_SFX_SET,
+      });
+
+      res.json(plan);
+    } catch (error: unknown) {
+      const errObj = error as { status?: number; message?: string };
+      const status = typeof errObj?.status === "number" ? errObj.status : 500;
+      const msg = errObj?.message || "خطا در ساخت موشن‌گرافیک هوشمند.";
+      console.error("[/api/ai-motion-graphics error]", status, msg);
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: mapFriendlyAiError(status, msg, "استودیوی موشن‌گرافیک"),
+      });
+    }
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
@@ -2324,7 +2536,6 @@ ${JSON.stringify(subtitlesSummary)}
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, "dist");
     app.use(
       express.static(distDir, {
         setHeaders: (res, filePath) => {

@@ -28,7 +28,9 @@ import type {
   ExportResultInfo,
   ExportSettings,
   ExportTargetSizeGb,
+  PerformanceProfile,
 } from "../types/editor";
+import { getProfileMeta, is8kSource, isS24Profile } from "../utils/deviceProfiles";
 import {
   AUDIO_BITRATE_OPTIONS_KBPS,
   TARGET_SIZE_OPTIONS_GB,
@@ -60,6 +62,7 @@ interface ExportModalProps {
   onCancelExport: () => void;
   onExportSrt: () => void;
   subtitlesCount: number;
+  performanceProfile?: PerformanceProfile;
 }
 
 const QUALITY_LABELS: Record<ExportQuality, string> = {
@@ -89,8 +92,11 @@ export function ExportModal({
   onCancelExport,
   onExportSrt,
   subtitlesCount,
+  performanceProfile = "balanced",
 }: ExportModalProps) {
   if (!open) return null;
+  const profileMeta = getProfileMeta(performanceProfile);
+  const srcIs8k = is8kSource(sourceSize?.width, sourceSize?.height);
 
   const activeCodec: ExportCodec = settings.codec ?? "auto";
   const activeMode: ExportMode = settings.mode ?? "quality";
@@ -405,9 +411,17 @@ export function ExportModal({
                 );
               })}
             </div>
+            {(isS24Profile(performanceProfile) || srcIs8k || settings.resolution === "8k") && (
+              <div className="mt-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 px-2.5 py-2 text-[10.5px] text-amber-100 leading-5">
+                <span className="font-bold text-amber-300">حالت {profileMeta.label}: </span>
+                {srcIs8k
+                  ? "ویدیوی ورودی 8K است؛ در حین ادیت از پروکسی استفاده می‌شود و اینجا خروجی نهایی مستقیماً از فایل اصلی 8K رندر خواهد شد."
+                  : "برای رندر 8K روی S24 اولترا (۲۵۶GB حافظه / ۸GB رم)، حداقل ۲۵ تا ۴۰ گیگ فضای خالی نگه دارید و کدک H.265 را انتخاب کنید."}
+              </div>
+            )}
             {capabilities && !resMeta("8k")?.fps30 && !resMeta("8k")?.fps60 && (
-              <p className="text-[10px] text-slate-500 leading-4 pt-0.5">
-                رمزگذاری سخت‌افزاری 8K (7680×4320) روی مرورگر/کارت‌گرافیک فعلی غیرفعال است؛ روی سیستم‌های مجهز به رمزگذار H.265/VP9/AV1 سطح 6.x فعال می‌شود.
+              <p className="text-[10px] text-amber-100/50 leading-4 pt-0.5">
+                رمزگذاری سخت‌افزاری 8K (7680×4320) روی مرورگر/کارت‌گرافیک فعلی غیرفعال است؛ روی گوشی/سیستم‌های مجهز به رمزگذار H.265/VP9/AV1 سطح 6.x (مثل S24 اولترا) فعال می‌شود.
               </p>
             )}
           </div>

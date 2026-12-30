@@ -32,7 +32,7 @@ interface CompareViewProps {
 
 function AssessmentBadge({ value }: { value?: CraftAssessment }) {
   if (!value) {
-    return <span className="text-xs text-[#6B7487]">—</span>;
+    return <span className="text-xs text-[#847364]">—</span>;
   }
   if (value === "قوی") {
     return (
@@ -158,11 +158,11 @@ export function CompareView({
   if (structuredItems.length < 2) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center space-y-4">
-        <ArrowLeftRight className="h-10 w-10 text-[#4B5364]" />
-        <h2 className="text-lg font-semibold text-[#F1F3F6]">
+        <ArrowLeftRight className="h-10 w-10 text-[#615145]" />
+        <h2 className="text-lg font-semibold text-[#FBF4ED]">
           برای مقایسه، حداقل ۲ گزارش ساختاریافته نیاز است
         </h2>
-        <p className="max-w-md text-sm leading-7 text-[#9BA3B4]">
+        <p className="max-w-md text-sm leading-7 text-[#AD9B8B]">
           یک ویدیوی دیگر یا نسخه اصلاح‌شده همین ویدیو را بازرسی کنید تا بتوانید ۲ تا ۴ ویدیو را بر اساس شواهد واقعی کنار هم مقایسه کنید.
         </p>
         <button
@@ -191,19 +191,19 @@ export function CompareView({
   return (
     <div className="space-y-7">
       <div className="border-b border-white/[0.08] pb-5 space-y-1.5">
-        <h2 className="flex items-center gap-2 text-xl font-bold text-[#F1F3F6]">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-[#FBF4ED]">
           <ArrowLeftRight className="h-5 w-5 text-[#D62839]" />
           <span>مقایسه حرفه‌ای ویدیوها (۲ تا ۴ ویدیو)</span>
         </h2>
-        <p className="text-sm text-[#9BA3B4]">
+        <p className="text-sm text-[#AD9B8B]">
           مقایسه مستقیم بر اساس شواهد واقعی هر گزارش در ۷ معیار تخصصی — بدون امتیازهای بدون دلیل
         </p>
       </div>
 
       {/* Multi-select Picker */}
-      <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-4">
+      <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#E2E6EE]">
+          <span className="text-xs font-semibold text-[#EDE2D6]">
             ویدیوهای موردنظر را انتخاب کنید ({selectedItems.length} از حداکثر ۴):
           </span>
           <button
@@ -237,8 +237,8 @@ export function CompareView({
                 onClick={() => toggleVideo(it.id)}
                 className={`flex items-start justify-between gap-2 rounded-md border px-3 py-2.5 text-right text-xs transition-colors cursor-pointer ${
                   active
-                    ? "border-[#D62839]/70 bg-[#D62839]/10 text-[#F1F3F6]"
-                    : "border-white/[0.08] bg-[#0B0D11] text-[#9BA3B4] hover:text-[#E2E6EE]"
+                    ? "border-[#D62839]/70 bg-[#D62839]/10 text-[#FBF4ED]"
+                    : "border-white/[0.08] bg-[#0E0B0A] text-[#AD9B8B] hover:text-[#EDE2D6]"
                 }`}
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -269,8 +269,8 @@ export function CompareView({
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-lg font-bold text-[#F1F3F6]">نتیجه مقایسه تحلیلی با شواهد</h3>
-              <p className="text-xs text-[#9BA3B4] mt-0.5">{deepReport.videoTitles.join(" • ")}</p>
+              <h3 className="text-lg font-bold text-[#FBF4ED]">نتیجه مقایسه تحلیلی با شواهد</h3>
+              <p className="text-xs text-[#AD9B8B] mt-0.5">{deepReport.videoTitles.join(" • ")}</p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -282,7 +282,7 @@ export function CompareView({
                     "text/markdown;charset=utf-8"
                   )
                 }
-                className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] px-3 py-1.5 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] px-3 py-1.5 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>خروجی MD</span>
@@ -296,7 +296,7 @@ export function CompareView({
                     "application/json;charset=utf-8"
                   )
                 }
-                className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] px-3 py-1.5 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] px-3 py-1.5 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>JSON</span>
@@ -304,7 +304,7 @@ export function CompareView({
             </div>
           </div>
 
-          <p className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 text-sm leading-7 text-[#D8DDE6]">
+          <p className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 text-sm leading-7 text-[#E0D4C7]">
             {deepReport.executiveSummary}
           </p>
 
@@ -312,21 +312,21 @@ export function CompareView({
             {deepReport.criteria.map((c) => (
               <div
                 key={c.key}
-                className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5"
+                className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-bold text-[#F1F3F6]">{c.title}</h4>
+                  <h4 className="text-sm font-bold text-[#FBF4ED]">{c.title}</h4>
                   <span className="rounded bg-[#4ADE80]/15 px-2.5 py-1 text-xs font-medium text-[#86EFAC]">
                     برتر: {c.winnerLabel}
                   </span>
                 </div>
-                <p className="text-xs leading-6 text-[#C6CCD8]">{c.summary}</p>
+                <p className="text-xs leading-6 text-[#CEC0B1]">{c.summary}</p>
                 {c.evidence.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
                     {c.evidence.map((ev, i) => (
-                      <div key={i} className="rounded bg-[#0F131A] p-2.5 text-xs leading-6">
-                        <span className="font-semibold text-[#F1F3F6]">{ev.videoTitle}: </span>
-                        <span className="text-[#AAB3C4]">{ev.observation}</span>
+                      <div key={i} className="rounded bg-[#17110E] p-2.5 text-xs leading-6">
+                        <span className="font-semibold text-[#FBF4ED]">{ev.videoTitle}: </span>
+                        <span className="text-[#B8A695]">{ev.observation}</span>
                       </div>
                     ))}
                   </div>
@@ -336,13 +336,13 @@ export function CompareView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs leading-6">
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-1.5">
-              <h4 className="text-sm font-semibold text-[#F1F3F6]">تفاوت‌های سبکی</h4>
-              <p className="text-[#C6CCD8]">{deepReport.styleDifferences}</p>
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-1.5">
+              <h4 className="text-sm font-semibold text-[#FBF4ED]">تفاوت‌های سبکی</h4>
+              <p className="text-[#CEC0B1]">{deepReport.styleDifferences}</p>
             </div>
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-1.5">
-              <h4 className="text-sm font-semibold text-[#F1F3F6]">پیشنهادهای ترکیبی</h4>
-              <ul className="list-disc list-inside space-y-1 text-[#C6CCD8]">
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-1.5">
+              <h4 className="text-sm font-semibold text-[#FBF4ED]">پیشنهادهای ترکیبی</h4>
+              <ul className="list-disc list-inside space-y-1 text-[#CEC0B1]">
                 {deepReport.recommendations.map((rec, i) => (
                   <li key={i}>{rec}</li>
                 ))}
@@ -361,10 +361,10 @@ export function CompareView({
 
       {/* Deterministic Matrix Table */}
       <section className="space-y-3">
-        <h3 className="text-base font-bold text-[#F1F3F6]">ماتریس سریع ۱۲ محور</h3>
-        <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#141820]">
+        <h3 className="text-base font-bold text-[#FBF4ED]">ماتریس سریع ۱۲ محور</h3>
+        <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-[#1A1310]">
           <table className="w-full min-w-[560px] text-xs">
-            <thead className="border-b border-white/[0.08] bg-[#0F131A] text-[#9BA3B4]">
+            <thead className="border-b border-white/[0.08] bg-[#17110E] text-[#AD9B8B]">
               <tr>
                 <th className="py-3 px-4 text-right font-medium">محور ارزیابی</th>
                 {selectedItems.map((it) => (
@@ -382,7 +382,7 @@ export function CompareView({
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
               <tr className="bg-white/[0.015]">
-                <td className="py-3 px-4 font-semibold text-[#F1F3F6]">قلاب شروع</td>
+                <td className="py-3 px-4 font-semibold text-[#FBF4ED]">قلاب شروع</td>
                 {selectedItems.map((it) => (
                   <td key={it.id} className="py-3 px-3 text-center">
                     <AssessmentBadge value={it.report.hookAnalysis.assessment} />
@@ -391,7 +391,7 @@ export function CompareView({
               </tr>
               {rowKeys.map((row) => (
                 <tr key={row.key} className="hover:bg-white/[0.02]">
-                  <td className="py-3 px-4 text-[#E2E6EE]">{row.title}</td>
+                  <td className="py-3 px-4 text-[#EDE2D6]">{row.title}</td>
                   {selectedItems.map((it) => {
                     const cat = it.report.categories.find(
                       (c) => (c.key || c.title) === row.key

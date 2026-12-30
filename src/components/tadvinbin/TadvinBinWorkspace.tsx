@@ -1,9 +1,12 @@
 import {
   AlertTriangle,
   ArrowRight,
+  BookmarkCheck,
+  BookOpenCheck,
   Clock,
   FileBarChart2,
   GitCompareArrows,
+  Link2,
   Loader2,
   Microscope,
   Play,
@@ -38,12 +41,17 @@ import { DissectionView } from "./DissectionView";
 import { FollowUpChat } from "./FollowUpChat";
 import { HistoryView } from "./HistoryView";
 import { PromptAssistantView } from "./PromptAssistantView";
+import { ProductionGuideView, type GuideSourceContext } from "./ProductionGuideView";
+import { ReferenceLinksView } from "./ReferenceLinksView";
 import { ReportsHubView } from "./ReportsHubView";
 import { postAiJson, postRawBinaryJson } from "../../utils/aiClient";
+import type { ActiveStyleBridge } from "../../utils/referenceLinks";
 import { YouTubePlayer } from "./YouTubePlayer";
 
 export type TadvinBinTab =
   | "analyze"
+  | "references"
+  | "guide"
   | "dissect"
   | "prompts"
   | "compare"
@@ -104,18 +112,80 @@ function buildEditorPromptFromReport(entry: SavedAnalysis): string {
     .slice(0, 6500);
 }
 
+function buildBridgeFromAnalysis(entry: SavedAnalysis): ActiveStyleBridge {
+  const prompt = buildEditorPromptFromReport(entry);
+  if (entry.report.kind === "custom") {
+    return {
+      id: `bridge-analysis-${entry.id}`,
+      sourceKind: "analysis_report",
+      title: entry.metadata.title,
+      platformLabel: entry.metadata.sourceType === "youtube" ? "یوتیوب" : "ویدیوی آپلودشده",
+      summary: entry.report.answer.slice(0, 260),
+      promptTemplate: prompt,
+      createdAt: new Date().toISOString(),
+    };
+  }
+  const r = entry.report;
+  return {
+    id: `bridge-analysis-${entry.id}`,
+    sourceKind: "analysis_report",
+    title: entry.metadata.title,
+    platformLabel: entry.metadata.sourceType === "youtube" ? "یوتیوب" : "ویدیوی آپلودشده",
+    summary: r.summary || r.overallImpression || "",
+    hookStyle: r.hookAnalysis?.detail || "",
+    keyTechniques: r.strengths.slice(0, 5).map((s) => s.title),
+    promptTemplate: prompt,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function buildGuideContextFromAnalysis(entry: SavedAnalysis): GuideSourceContext {
+  if (entry.report.kind === "custom") {
+    return {
+      sourceTitle: entry.metadata.title,
+      sourceUrl: entry.metadata.canonicalUrl || undefined,
+      styleContext: entry.report.answer.slice(0, 2500),
+    };
+  }
+  const r = entry.report;
+  return {
+    sourceTitle: entry.metadata.title,
+    sourceUrl: entry.metadata.canonicalUrl || undefined,
+    styleContext: [
+      `سبک ویدیو: ${r.videoGenre}`,
+      `خلاصه: ${r.summary}`,
+      r.hookAnalysis?.detail ? `تحلیل قلاب: ${r.hookAnalysis.detail}` : "",
+      r.strengths.length
+        ? `نقاط قوت: ${r.strengths.slice(0, 5).map((s) => s.title).join(" | ")}`
+        : "",
+      r.actionPlan.length
+        ? `برنامه اقدام: ${r.actionPlan.slice(0, 4).map((a) => a.title).join(" | ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
 interface TadvinBinWorkspaceProps {
   onClose: () => void;
-  onSendPromptToEditor: (prompt: string) => void;
+  onSendPromptToEditor: (prompt: string, bridge?: ActiveStyleBridge) => void;
   initialTab?: TadvinBinTab;
+  embedded?: boolean;
+  activeStyleBridge?: ActiveStyleBridge | null;
+  onSetActiveStyleBridge?: (bridge: ActiveStyleBridge | null) => void;
 }
 
 export function TadvinBinWorkspace({
   onClose,
   onSendPromptToEditor,
   initialTab = "analyze",
+  embedded = false,
+  activeStyleBridge = null,
+  onSetActiveStyleBridge,
 }: TadvinBinWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<TadvinBinTab>(initialTab);
+  const [guideInitialContext, setGuideInitialContext] = useState<GuideSourceContext | null>(null);
   const [history, setHistory] = useState<SavedAnalysis[]>(() =>
     loadJsonArray<SavedAnalysis>(STORAGE_KEY)
   );
@@ -180,12 +250,16 @@ export function TadvinBinWorkspace({
     [history, activeAnalysisId]
   );
 
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
   const showNotice = (msg: string) => setNotice(msg);
 
-  const handleSendToEditor = (prompt: string) => {
+  const handleSendToEditor = (prompt: string, bridge?: ActiveStyleBridge) => {
     const clean = prompt.trim();
     if (!clean) return;
-    onSendPromptToEditor(clean);
+    onSendPromptToEditor(clean, bridge);
   };
 
   async function runAnalysis(overrideStart?: string, overrideEnd?: string) {
@@ -346,6 +420,8 @@ export function TadvinBinWorkspace({
     badge?: number;
   }> = [
     { id: "analyze", label: "تحلیلگر", icon: ScanSearch },
+    { id: "references", label: "لینک‌های مرجع", icon: Link2 },
+    { id: "guide", label: "راهنمای تولید", icon: BookOpenCheck },
     { id: "dissect", label: "کالبدشکافی", icon: Microscope, badge: dissections.length || undefined },
     { id: "prompts", label: "پرامپت‌ساز", icon: Wand2 },
     { id: "compare", label: "مقایسه", icon: GitCompareArrows },
@@ -357,28 +433,34 @@ export function TadvinBinWorkspace({
     <div
       dir="rtl"
       data-testid="tadvinbin-workspace"
-      className="fixed inset-0 z-50 flex flex-col bg-[#0B0D11] text-[#F1F5F9] overflow-hidden"
+      className={
+        embedded
+          ? "flex-1 min-h-0 flex flex-col bg-[#0E0B0A] text-[#FBF4ED] overflow-hidden"
+          : "fixed inset-0 z-50 flex flex-col bg-[#0E0B0A] text-[#FBF4ED] overflow-hidden"
+      }
     >
       {/* Unified Studio Header */}
-      <header className="h-[52px] shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 bg-[#0D0F14] border-b border-white/[0.08]">
+      <header className="h-[48px] shrink-0 flex items-center justify-between gap-2 px-3 sm:px-5 bg-[#140F0D] border-b border-amber-200/[0.09]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            data-testid="tadvinbin-back-btn"
-            onClick={onClose}
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 text-xs font-bold text-cyan-200 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ArrowRight className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">بازگشت به استودیو تدوین</span>
-            <span className="sm:hidden">استودیو</span>
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              data-testid="tadvinbin-back-btn"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 text-xs font-bold text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">بازگشت به استودیو تدوین</span>
+              <span className="sm:hidden">استودیو</span>
+            </button>
+          )}
 
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[14px] sm:text-[15px] font-extrabold text-white whitespace-nowrap">
+            <span className="text-[14px] sm:text-[15px] font-extrabold text-[#FBF4ED] whitespace-nowrap">
               تدوین‌بین
             </span>
-            <span className="hidden md:inline text-[11px] text-slate-400 truncate">
-              · آزمایشگاه تحلیل، کالبدشکافی و مهندسی پرامپت
+            <span className="hidden xl:inline text-[11px] text-amber-100/50 truncate">
+              · تحلیل، لینک‌های مرجع و راهنمای تولید
             </span>
           </div>
         </div>
@@ -386,7 +468,7 @@ export function TadvinBinWorkspace({
         {/* Navigation tabs */}
         <nav
           aria-label="بخش‌های تدوین‌بین"
-          className="hidden lg:flex items-center gap-1 bg-white/[0.04] p-1 rounded-lg"
+          className="hidden lg:flex items-center gap-1 bg-amber-100/[0.04] p-1 rounded-lg overflow-x-auto"
         >
           {navTabs.map((t) => {
             const Icon = t.icon;
@@ -419,18 +501,29 @@ export function TadvinBinWorkspace({
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="بستن تدوین‌بین"
-          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {activeStyleBridge && (
+            <span
+              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/18 border border-amber-400/35 text-[10px] font-bold text-amber-200 max-w-[160px]"
+              title={`مرجع فعال هوش مصنوعی: ${activeStyleBridge.title}`}
+            >
+              <BookmarkCheck className="w-3 h-3 shrink-0" />
+              <span className="truncate">{activeStyleBridge.title}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="بستن تدوین‌بین"
+            className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-amber-100/60 hover:text-[#FBF4ED] hover:bg-amber-100/[0.08] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* Mobile / Tablet tab strip */}
-      <div className="lg:hidden flex items-center gap-1 px-2.5 py-2 overflow-x-auto bg-[#101319] border-b border-white/[0.06] shrink-0">
+      <div className="lg:hidden flex items-center gap-1 px-2.5 py-2 overflow-x-auto bg-[#17110E] border-b border-amber-200/[0.08] shrink-0">
         {navTabs.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -438,9 +531,10 @@ export function TadvinBinWorkspace({
             <button
               key={t.id}
               type="button"
+              data-testid={`tb-mobile-tab-${t.id}`}
               onClick={() => setActiveTab(t.id)}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                active ? "bg-[#D62839] text-white" : "bg-white/[0.05] text-slate-300"
+                active ? "bg-[#D62839] text-white" : "bg-amber-100/[0.06] text-amber-100/75"
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -463,7 +557,7 @@ export function TadvinBinWorkspace({
           {activeTab === "analyze" && (
             <div className="space-y-6">
               {/* Source & Analysis Launcher */}
-              <section className="rounded-xl border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-4">
+              <section className="rounded-xl border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
@@ -474,7 +568,7 @@ export function TadvinBinWorkspace({
                       بررسی ۱۲ محور تخصصی تدوین، ریتم، قلاب، صدا، تایم‌کد و ساخت پرامپت قابل اجرا در استودیوی تدوینگر
                     </p>
                   </div>
-                  <div className="inline-flex rounded-lg bg-[#0B0D11] p-1 border border-white/[0.08]">
+                  <div className="inline-flex rounded-lg bg-[#0E0B0A] p-1 border border-white/[0.08]">
                     <button
                       type="button"
                       onClick={() => setSource("youtube")}
@@ -510,11 +604,11 @@ export function TadvinBinWorkspace({
                       value={urlInput}
                       onChange={(e) => setUrlInput(e.target.value)}
                       placeholder="https://www.youtube.com/watch?v=..."
-                      className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D11] px-3 py-2.5 text-sm text-white font-mono focus:border-[#D62839] focus:outline-none"
+                      className="w-full rounded-lg border border-white/[0.12] bg-[#0E0B0A] px-3 py-2.5 text-sm text-white font-mono focus:border-[#D62839] focus:outline-none"
                     />
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-white/[0.18] bg-[#0B0D11] p-4">
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-white/[0.18] bg-[#0E0B0A] p-4">
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -548,7 +642,7 @@ export function TadvinBinWorkspace({
                         className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
                           mode === m
                             ? "border-[#D62839] bg-[#D62839]/20 text-white"
-                            : "border-white/[0.1] bg-[#0B0D11] text-slate-300 hover:text-white"
+                            : "border-white/[0.1] bg-[#0E0B0A] text-slate-300 hover:text-white"
                         }`}
                       >
                         {ANALYSIS_MODE_META[m].shortLabel}
@@ -561,7 +655,7 @@ export function TadvinBinWorkspace({
                     value={startTime}
                     onChange={(e) => setStartTime(e.target.value)}
                     placeholder="شروع (اختیاری 00:00)"
-                    className="rounded-lg border border-white/[0.12] bg-[#0B0D11] px-3 py-2 text-xs text-white focus:border-[#D62839] focus:outline-none"
+                    className="rounded-lg border border-white/[0.12] bg-[#0E0B0A] px-3 py-2 text-xs text-white focus:border-[#D62839] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -569,7 +663,7 @@ export function TadvinBinWorkspace({
                     value={endTime}
                     onChange={(e) => setEndTime(e.target.value)}
                     placeholder="پایان (اختیاری 02:30)"
-                    className="rounded-lg border border-white/[0.12] bg-[#0B0D11] px-3 py-2 text-xs text-white focus:border-[#D62839] focus:outline-none"
+                    className="rounded-lg border border-white/[0.12] bg-[#0E0B0A] px-3 py-2 text-xs text-white focus:border-[#D62839] focus:outline-none"
                   />
                 </div>
 
@@ -582,7 +676,7 @@ export function TadvinBinWorkspace({
                       ? "پرسش دقیق خود درباره ویدیو را بنویسید..."
                       : "تمرکز ویژه (اختیاری): مثلاً قلاب ۳ ثانیه اول، صداگذاری گل‌ها یا ریتم میانه..."
                   }
-                  className="w-full rounded-lg border border-white/[0.12] bg-[#0B0D11] px-3 py-2 text-xs leading-6 text-white placeholder-slate-500 focus:border-[#D62839] focus:outline-none"
+                  className="w-full rounded-lg border border-white/[0.12] bg-[#0E0B0A] px-3 py-2 text-xs leading-6 text-white placeholder-slate-500 focus:border-[#D62839] focus:outline-none"
                 />
 
                 <div className="flex flex-wrap items-center gap-3">
@@ -607,14 +701,45 @@ export function TadvinBinWorkspace({
                   </button>
 
                   {activeAnalysis && (
-                    <button
-                      type="button"
-                      onClick={() => handleSendToEditor(buildEditorPromptFromReport(activeAnalysis))}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600/20 border border-blue-400/35 hover:bg-blue-600/30 px-4 py-2.5 text-xs font-bold text-blue-200 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>اعمال این تحلیل در هوش مصنوعی تدوینگر</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSendToEditor(
+                            buildEditorPromptFromReport(activeAnalysis),
+                            buildBridgeFromAnalysis(activeAnalysis)
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-400/35 hover:bg-amber-500/30 px-4 py-2.5 text-xs font-bold text-amber-200 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>اعمال این تحلیل در هوش مصنوعی تدوینگر</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGuideInitialContext(buildGuideContextFromAnalysis(activeAnalysis));
+                          setActiveTab("guide");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/18 border border-emerald-400/35 hover:bg-emerald-500/28 px-4 py-2.5 text-xs font-bold text-emerald-200 cursor-pointer"
+                      >
+                        <BookOpenCheck className="w-3.5 h-3.5" />
+                        <span>چطور شبیه این ویدیو بسازم؟</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSetActiveStyleBridge?.(buildBridgeFromAnalysis(activeAnalysis));
+                          showNotice("این تحلیل به عنوان مرجع سبک فعال هوش مصنوعی تدوینگر ثبت شد.");
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-100/[0.08] border border-amber-200/[0.14] hover:bg-amber-100/[0.14] px-3.5 py-2.5 text-xs font-semibold text-[#FBF4ED] cursor-pointer"
+                      >
+                        <BookmarkCheck className="w-3.5 h-3.5 text-amber-300" />
+                        <span>مرجع فعال AI</span>
+                      </button>
+                    </>
                   )}
                 </div>
 
@@ -639,7 +764,7 @@ export function TadvinBinWorkspace({
                           seekRequest={seekRequest}
                         />
                       )}
-                    <div className="rounded-xl border border-white/[0.08] bg-[#141820] p-4 space-y-3">
+                    <div className="rounded-xl border border-white/[0.08] bg-[#1A1310] p-4 space-y-3">
                       <h3 className="text-sm font-bold text-white leading-6">
                         {activeAnalysis.metadata.title}
                       </h3>
@@ -695,6 +820,34 @@ export function TadvinBinWorkspace({
                 </div>
               )}
             </div>
+          )}
+
+          {activeTab === "references" && (
+            <ReferenceLinksView
+              activeStyleBridge={activeStyleBridge}
+              onSetActiveStyleBridge={(bridge) => onSetActiveStyleBridge?.(bridge)}
+              onOpenProductionGuide={(ctx) => {
+                setGuideInitialContext(ctx);
+                setActiveTab("guide");
+              }}
+              onSendPromptToEditor={handleSendToEditor}
+              onJumpToUpload={() => {
+                setSource("upload");
+                setActiveTab("analyze");
+              }}
+              onNotify={showNotice}
+            />
+          )}
+
+          {activeTab === "guide" && (
+            <ProductionGuideView
+              initialContext={guideInitialContext}
+              onClearInitialContext={() => setGuideInitialContext(null)}
+              activeStyleBridge={activeStyleBridge}
+              onSetActiveStyleBridge={(bridge) => onSetActiveStyleBridge?.(bridge)}
+              onSendPromptToEditor={handleSendToEditor}
+              onNotify={showNotice}
+            />
           )}
 
           {activeTab === "dissect" && (

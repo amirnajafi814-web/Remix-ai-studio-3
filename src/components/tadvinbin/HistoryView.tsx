@@ -187,8 +187,8 @@ export function HistoryView({
       <div className="flex flex-col gap-4 border-b border-white/[0.08] pb-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-[#F1F3F6]">پروژه‌ها و تاریخچه</h2>
-            <p className="mt-1 text-sm text-[#9BA3B4]">
+            <h2 className="text-xl font-bold text-[#FBF4ED]">پروژه‌ها و تاریخچه</h2>
+            <p className="mt-1 text-sm text-[#AD9B8B]">
               {items.length} تحلیل در {projects.length} پروژه ذخیره‌شده در این دستگاه
             </p>
           </div>
@@ -233,7 +233,7 @@ export function HistoryView({
               <button
                 type="button"
                 onClick={handleExportJson}
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>پشتیبان JSON</span>
@@ -242,7 +242,7 @@ export function HistoryView({
             <button
               type="button"
               onClick={() => importInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] px-3 py-2 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>بازیابی</span>
@@ -254,14 +254,14 @@ export function HistoryView({
         {creatingProject && (
           <form
             onSubmit={submitNewProject}
-            className="rounded-lg border border-white/[0.1] bg-[#141820] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3"
+            className="rounded-lg border border-white/[0.1] bg-[#1A1310] p-4 grid grid-cols-1 sm:grid-cols-12 gap-3"
           >
             <input
               type="text"
               value={newProjName}
               onChange={(e) => setNewProjName(e.target.value)}
               placeholder="نام پروژه (مثلاً: سری کریرمود فصل جدید)"
-              className="sm:col-span-5 rounded-md border border-white/[0.12] bg-[#0B0D11] px-3 py-2 text-xs text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+              className="sm:col-span-5 rounded-md border border-white/[0.12] bg-[#0E0B0A] px-3 py-2 text-xs text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
               autoFocus
             />
             <input
@@ -269,7 +269,7 @@ export function HistoryView({
               value={newProjDesc}
               onChange={(e) => setNewProjDesc(e.target.value)}
               placeholder="توضیح کوتاه (اختیاری)"
-              className="sm:col-span-5 rounded-md border border-white/[0.12] bg-[#0B0D11] px-3 py-2 text-xs text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+              className="sm:col-span-5 rounded-md border border-white/[0.12] bg-[#0E0B0A] px-3 py-2 text-xs text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
             />
             <div className="sm:col-span-2 flex items-center gap-2">
               <button
@@ -282,7 +282,7 @@ export function HistoryView({
               <button
                 type="button"
                 onClick={() => setCreatingProject(false)}
-                className="rounded-md border border-white/[0.12] px-2.5 py-2 text-xs text-[#9BA3B4] hover:text-white cursor-pointer"
+                className="rounded-md border border-white/[0.12] px-2.5 py-2 text-xs text-[#AD9B8B] hover:text-white cursor-pointer"
               >
                 لغو
               </button>
@@ -297,8 +297,8 @@ export function HistoryView({
             onClick={() => setProjectFilter("all")}
             className={`rounded-md px-3 py-1.5 font-medium cursor-pointer ${
               projectFilter === "all"
-                ? "bg-[#242A36] text-white"
-                : "text-[#8C95A8] hover:bg-white/[0.05] hover:text-[#E2E6EE]"
+                ? "bg-[#33261F] text-white"
+                : "text-[#9D8B7B] hover:bg-white/[0.05] hover:text-[#EDE2D6]"
             }`}
           >
             همه ({items.length})
@@ -308,8 +308,8 @@ export function HistoryView({
             onClick={() => setProjectFilter("unassigned")}
             className={`rounded-md px-3 py-1.5 font-medium cursor-pointer ${
               projectFilter === "unassigned"
-                ? "bg-[#242A36] text-white"
-                : "text-[#8C95A8] hover:bg-white/[0.05] hover:text-[#E2E6EE]"
+                ? "bg-[#33261F] text-white"
+                : "text-[#9D8B7B] hover:bg-white/[0.05] hover:text-[#EDE2D6]"
             }`}
           >
             بدون پروژه ({items.filter((i) => !i.projectId).length})
@@ -324,7 +324,7 @@ export function HistoryView({
                 className={`rounded-md px-3 py-1.5 font-medium cursor-pointer ${
                   projectFilter === p.id
                     ? "bg-[#D62839]/20 text-[#FCA5A5] border border-[#D62839]/40"
-                    : "text-[#C6CCD8] border border-white/[0.08] hover:bg-white/[0.05]"
+                    : "text-[#CEC0B1] border border-white/[0.08] hover:bg-white/[0.05]"
                 }`}
               >
                 {p.name} ({count})
@@ -335,7 +335,7 @@ export function HistoryView({
 
         {/* Active Project Rename / Delete Confirmation */}
         {activeProject && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[0.08] bg-[#141820] px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[0.08] bg-[#1A1310] px-4 py-3 text-xs">
             {renamingProjectId === activeProject.id ? (
               <form
                 onSubmit={(e) => {
@@ -350,7 +350,7 @@ export function HistoryView({
                   type="text"
                   value={renameText}
                   onChange={(e) => setRenameText(e.target.value)}
-                  className="rounded border border-white/[0.14] bg-[#0B0D11] px-2.5 py-1.5 text-xs text-white focus:border-[#D62839] focus:outline-none"
+                  className="rounded border border-white/[0.14] bg-[#0E0B0A] px-2.5 py-1.5 text-xs text-white focus:border-[#D62839] focus:outline-none"
                   autoFocus
                 />
                 <button
@@ -362,16 +362,16 @@ export function HistoryView({
                 <button
                   type="button"
                   onClick={() => setRenamingProjectId(null)}
-                  className="text-[#9BA3B4] hover:text-white cursor-pointer"
+                  className="text-[#AD9B8B] hover:text-white cursor-pointer"
                 >
                   لغو
                 </button>
               </form>
             ) : (
               <div className="space-y-0.5">
-                <p className="font-semibold text-[#F1F3F6]">{activeProject.name}</p>
+                <p className="font-semibold text-[#FBF4ED]">{activeProject.name}</p>
                 {activeProject.description && (
-                  <p className="text-[#9BA3B4]">{activeProject.description}</p>
+                  <p className="text-[#AD9B8B]">{activeProject.description}</p>
                 )}
               </div>
             )}
@@ -394,7 +394,7 @@ export function HistoryView({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteProjId(null)}
-                    className="text-[#9BA3B4] hover:text-white cursor-pointer"
+                    className="text-[#AD9B8B] hover:text-white cursor-pointer"
                   >
                     لغو
                   </button>
@@ -407,7 +407,7 @@ export function HistoryView({
                       setRenamingProjectId(activeProject.id);
                       setRenameText(activeProject.name);
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-[#C6CCD8] hover:text-white cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-[#CEC0B1] hover:text-white cursor-pointer"
                   >
                     <Pencil className="h-3 w-3" />
                     <span>تغییر نام</span>
@@ -427,7 +427,7 @@ export function HistoryView({
         )}
 
         {backupMsg && (
-          <p className="rounded-md border border-white/[0.1] bg-[#141820] px-3.5 py-2 text-xs text-[#D8DDE6]">
+          <p className="rounded-md border border-white/[0.1] bg-[#1A1310] px-3.5 py-2 text-xs text-[#E0D4C7]">
             {backupMsg}
           </p>
         )}
@@ -435,20 +435,20 @@ export function HistoryView({
         {items.length > 0 && (
           <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="relative flex-1">
-              <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7487]" />
+              <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#847364]" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="جستجو بر اساس عنوان، کانال، موضوع یا یادداشت..."
-                className="w-full rounded-md border border-white/[0.1] bg-[#13171F] pr-9 pl-3 py-2 text-xs sm:text-sm text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none"
+                className="w-full rounded-md border border-white/[0.1] bg-[#13171F] pr-9 pl-3 py-2 text-xs sm:text-sm text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none"
               />
             </div>
             <select
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value as DateFilter)}
               aria-label="فیلتر تاریخ"
-              className="rounded-md border border-white/[0.1] bg-[#13171F] px-3 py-2 text-xs text-[#E2E6EE] focus:border-[#D62839] focus:outline-none"
+              className="rounded-md border border-white/[0.1] bg-[#13171F] px-3 py-2 text-xs text-[#EDE2D6] focus:border-[#D62839] focus:outline-none"
             >
               <option value="all">همه تاریخ‌ها</option>
               <option value="today">امروز</option>
@@ -461,9 +461,9 @@ export function HistoryView({
 
       {items.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
-          <Film className="h-10 w-10 text-[#4B5364] mb-4" />
-          <h3 className="text-lg font-semibold text-[#F1F3F6]">هنوز گزارشی ذخیره نشده</h3>
-          <p className="mt-2 max-w-md text-sm text-[#9BA3B4] leading-7">
+          <Film className="h-10 w-10 text-[#615145] mb-4" />
+          <h3 className="text-lg font-semibold text-[#FBF4ED]">هنوز گزارشی ذخیره نشده</h3>
+          <p className="mt-2 max-w-md text-sm text-[#AD9B8B] leading-7">
             بعد از تحلیل هر ویدیو، گزارش کامل، یادداشت‌ها و پرامپت‌های آن به شکل خودکار ذخیره می‌شوند.
           </p>
           <button
@@ -475,7 +475,7 @@ export function HistoryView({
           </button>
         </div>
       ) : filtered.length === 0 ? (
-        <p className="py-12 text-center text-sm text-[#8C95A8]">
+        <p className="py-12 text-center text-sm text-[#9D8B7B]">
           موردی مطابق فیلترهای فعلی پیدا نشد.
         </p>
       ) : (
@@ -509,10 +509,10 @@ export function HistoryView({
                       alt={item.metadata.title}
                     />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <h3 className="text-sm font-semibold text-[#F1F3F6] line-clamp-2 leading-6">
+                      <h3 className="text-sm font-semibold text-[#FBF4ED] line-clamp-2 leading-6">
                         {item.metadata.title}
                       </h3>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8C95A8]">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9D8B7B]">
                         <span>{item.metadata.authorName}</span>
                         <span>· {ANALYSIS_MODE_META[item.mode].shortLabel}</span>
                         {score !== null && (
@@ -549,7 +549,7 @@ export function HistoryView({
                         type="button"
                         onClick={() => onRerunWithSettings(item)}
                         title="بازآزمایی با تنظیمات متفاوت"
-                        className="rounded-md p-2 text-[#8C95A8] hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                        className="rounded-md p-2 text-[#9D8B7B] hover:bg-white/[0.06] hover:text-white cursor-pointer"
                       >
                         <RotateCcw className="h-4 w-4" />
                       </button>
@@ -573,7 +573,7 @@ export function HistoryView({
                       onAssignProject(item.id, e.target.value || undefined)
                     }
                     aria-label="پروژه گزارش"
-                    className="rounded border border-white/[0.1] bg-[#0F131A] px-2 py-1 text-[#C6CCD8] focus:border-[#D62839] focus:outline-none"
+                    className="rounded border border-white/[0.1] bg-[#17110E] px-2 py-1 text-[#CEC0B1] focus:border-[#D62839] focus:outline-none"
                   >
                     <option value="">بدون پروژه</option>
                     {projects.map((p) => (
@@ -587,7 +587,7 @@ export function HistoryView({
                     value={item.versionLabel ?? ""}
                     onChange={(e) => onUpdateVersionLabel(item.id, e.target.value)}
                     placeholder="برچسب نسخه (مثلاً: اولیه / اصلاح‌شده)"
-                    className="w-48 rounded border border-white/[0.08] bg-[#0F131A] px-2.5 py-1 text-[#E2E6EE] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+                    className="w-48 rounded border border-white/[0.08] bg-[#17110E] px-2.5 py-1 text-[#EDE2D6] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
                   />
                 </div>
               </div>

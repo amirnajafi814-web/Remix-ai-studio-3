@@ -96,7 +96,7 @@ export function YouTubePlayer({
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#1A1F29] via-[#12161E] to-[#0A0C0F] px-6 text-center">
               <Film className="h-10 w-10 text-[#646E82]" />
-              <span className="text-sm text-[#9BA3B4] line-clamp-2">{title}</span>
+              <span className="text-sm text-[#AD9B8B] line-clamp-2">{title}</span>
             </div>
           )}
 

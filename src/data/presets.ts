@@ -1512,6 +1512,16 @@ export function createInitialStateForMode(
       rampPreset: "hero_slow" | "montage" | "bullet_time" | "flash_in";
     }
   > = {
+    general: {
+      labels: ["قلاب سریع ۳ ثانیه اول", "بخش اصلی و ریتم تند", "اوج و موشن‌گرافیک!", "جمع‌بندی و کال‌تو‌اکشن"],
+      cats: ["intro", "climax", "fail", "laugh"],
+      titleText: "ویدیوی رندوم و پرانرژی",
+      memeId: "shocked_cat",
+      memeCaption: "اینجا رو ببین!",
+      sfxLast: "whoosh",
+      rampIdx: 2,
+      rampPreset: "flash_in",
+    },
     boardgame: {
       labels: ["شروع بازی و چیدن مهره‌ها", "کل‌کل و بلوف سنگین", "خیانت غیرمنتظره!", "نوبت آخر و اعلام برنده"],
       cats: ["rules", "climax", "fail", "laugh"],

@@ -8,9 +8,10 @@ import {
 } from "./channelModes";
 
 describe("channelModes metadata", () => {
-  it("defines all 12 channel modes with required Persian content", () => {
+  it("defines all 13 channel modes including general/random with required Persian content", () => {
     const ids = CHANNEL_MODES.map((m) => m.id);
     assert.deepEqual(ids, [
+      "general",
       "football",
       "boardgame",
       "eating",
@@ -35,9 +36,9 @@ describe("channelModes metadata", () => {
     }
   });
 
-  it("falls back to football mode for unknown mode ids", () => {
+  it("falls back to general mode for unknown mode ids", () => {
     const fallback = getChannelModeConfig("unknown-mode");
-    assert.equal(fallback.id, "football");
+    assert.equal(fallback.id, "general");
   });
 
   it("returns localized category labels and mode-specific categories", () => {

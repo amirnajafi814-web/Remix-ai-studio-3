@@ -312,10 +312,10 @@ export function DissectionView({
           <Microscope className="h-3.5 w-3.5" />
           <span>مهندسی معکوس و بازسازی خلاقانه</span>
         </div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[#F1F3F6]">
+        <h1 className="text-xl sm:text-2xl font-bold text-[#FBF4ED]">
           کالبدشکافی هوشمند ویدیو
         </h1>
-        <p className="text-xs sm:text-sm text-[#9BA3B4] leading-7 max-w-3xl">
+        <p className="text-xs sm:text-sm text-[#AD9B8B] leading-7 max-w-3xl">
           یک ویدیوی مرجع وارد کنید تا از یک تحلیل مشترک و مبتنی بر شواهد واقعی، دو خروجی سازگار تولید شود: «گزارش انسانی کامل» برای درک روش ساخت و «بسته‌ی اجرایی AI + JSON (۲۲ کلید)» برای بازسازی خلاقانه با ایرادهای کمتر.
         </p>
       </div>
@@ -323,9 +323,9 @@ export function DissectionView({
       {/* Input form */}
       <form
         onSubmit={handleRun}
-        className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-4"
+        className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-4"
       >
-        <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0E1014] p-1">
+        <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#120D0B] p-1">
           <button
             type="button"
             onClick={() => {
@@ -333,7 +333,7 @@ export function DissectionView({
               setError(null);
             }}
             className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-              source === "youtube" ? "bg-[#242A36] text-[#F1F3F6]" : "text-[#8C95A8]"
+              source === "youtube" ? "bg-[#33261F] text-[#FBF4ED]" : "text-[#9D8B7B]"
             }`}
           >
             لینک عمومی یوتیوب
@@ -345,7 +345,7 @@ export function DissectionView({
               setError(null);
             }}
             className={`rounded-md px-3.5 py-1.5 text-xs font-medium cursor-pointer ${
-              source === "upload" ? "bg-[#242A36] text-[#F1F3F6]" : "text-[#8C95A8]"
+              source === "upload" ? "bg-[#33261F] text-[#FBF4ED]" : "text-[#9D8B7B]"
             }`}
           >
             آپلود فایل ویدیو (تا ۲۵۰ MB)
@@ -359,7 +359,7 @@ export function DissectionView({
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
             placeholder="https://youtu.be/..."
-            className="w-full rounded-md border border-white/[0.12] bg-[#0E1014] px-4 py-2.5 text-left font-mono text-sm text-[#F1F3F6] focus:border-[#D62839] focus:outline-none"
+            className="w-full rounded-md border border-white/[0.12] bg-[#120D0B] px-4 py-2.5 text-left font-mono text-sm text-[#FBF4ED] focus:border-[#D62839] focus:outline-none"
           />
         ) : (
           <div>
@@ -371,11 +371,11 @@ export function DissectionView({
               className="hidden"
             />
             {selectedFile ? (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.12] bg-[#0E1014] px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.12] bg-[#120D0B] px-3.5 py-2.5 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <Film className="h-4 w-4 text-[#D62839] shrink-0" />
-                  <span className="truncate text-[#F1F3F6]">{selectedFile.name}</span>
-                  <span className="text-[#8C95A8] tabular-time shrink-0">
+                  <span className="truncate text-[#FBF4ED]">{selectedFile.name}</span>
+                  <span className="text-[#9D8B7B] tabular-time shrink-0">
                     ({(selectedFile.size / (1024 * 1024)).toFixed(1)} MB)
                   </span>
                 </div>
@@ -385,7 +385,7 @@ export function DissectionView({
                     setSelectedFile(null);
                     if (fileRef.current) fileRef.current.value = "";
                   }}
-                  className="text-[#8C95A8] hover:text-white cursor-pointer"
+                  className="text-[#9D8B7B] hover:text-white cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -394,7 +394,7 @@ export function DissectionView({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-white/[0.18] bg-[#0E1014] py-6 text-xs text-[#C6CCD8] hover:border-[#D62839]/60 cursor-pointer"
+                className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-white/[0.18] bg-[#120D0B] py-6 text-xs text-[#CEC0B1] hover:border-[#D62839]/60 cursor-pointer"
               >
                 <Upload className="h-4 w-4 text-[#D62839]" />
                 <span>انتخاب ویدیوی مرجع (MP4 / WebM / MOV / MKV)</span>
@@ -410,35 +410,35 @@ export function DissectionView({
             value={options.targetTopic}
             onChange={(e) => setOptions({ ...options, targetTopic: e.target.value })}
             placeholder="موضوع ویدیوی جدید شما (اختیاری)"
-            className="rounded-md border border-white/[0.1] bg-[#0E1014] px-3 py-2 text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none"
+            className="rounded-md border border-white/[0.1] bg-[#120D0B] px-3 py-2 text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none"
           />
           <input
             type="text"
             value={options.targetDuration}
             onChange={(e) => setOptions({ ...options, targetDuration: e.target.value })}
             placeholder="مدت هدف (مثلاً ۶۰ ثانیه یا ۵ دقیقه)"
-            className="rounded-md border border-white/[0.1] bg-[#0E1014] px-3 py-2 text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none"
+            className="rounded-md border border-white/[0.1] bg-[#120D0B] px-3 py-2 text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none"
           />
           <input
             type="text"
             value={options.targetAspectRatio}
             onChange={(e) => setOptions({ ...options, targetAspectRatio: e.target.value })}
             placeholder="نسبت تصویر (مثلاً 9:16 یا 16:9)"
-            className="rounded-md border border-white/[0.1] bg-[#0E1014] px-3 py-2 text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none"
+            className="rounded-md border border-white/[0.1] bg-[#120D0B] px-3 py-2 text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none"
           />
           <input
             type="text"
             value={options.targetPlatform}
             onChange={(e) => setOptions({ ...options, targetPlatform: e.target.value })}
             placeholder="پلتفرم هدف (یوتیوب / شورتس / ریلز)"
-            className="rounded-md border border-white/[0.1] bg-[#0E1014] px-3 py-2 text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none"
+            className="rounded-md border border-white/[0.1] bg-[#120D0B] px-3 py-2 text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none"
           />
           <input
             type="text"
             value={options.targetAiTool}
             onChange={(e) => setOptions({ ...options, targetAiTool: e.target.value })}
             placeholder="ابزار مقصد (خالی = پرامپت عمومی قابل انتقال)"
-            className="rounded-md border border-white/[0.1] bg-[#0E1014] px-3 py-2 text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none"
+            className="rounded-md border border-white/[0.1] bg-[#120D0B] px-3 py-2 text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none"
           />
           <div className="flex items-center gap-1.5">
             <input
@@ -448,9 +448,9 @@ export function DissectionView({
               onChange={(e) => setOptions({ ...options, startTime: e.target.value })}
               placeholder="00:00"
               aria-label="شروع بازه"
-              className="w-1/2 rounded-md border border-white/[0.1] bg-[#0E1014] px-2 py-2 text-center font-mono text-[#F1F3F6] placeholder-[#6B7487]"
+              className="w-1/2 rounded-md border border-white/[0.1] bg-[#120D0B] px-2 py-2 text-center font-mono text-[#FBF4ED] placeholder-[#847364]"
             />
-            <span className="text-[#6B7487]">تا</span>
+            <span className="text-[#847364]">تا</span>
             <input
               type="text"
               dir="rtl"
@@ -458,7 +458,7 @@ export function DissectionView({
               onChange={(e) => setOptions({ ...options, endTime: e.target.value })}
               placeholder="پایان"
               aria-label="پایان بازه"
-              className="w-1/2 rounded-md border border-white/[0.1] bg-[#0E1014] px-2 py-2 text-center text-[#F1F3F6] placeholder-[#6B7487]"
+              className="w-1/2 rounded-md border border-white/[0.1] bg-[#120D0B] px-2 py-2 text-center text-[#FBF4ED] placeholder-[#847364]"
             />
           </div>
         </div>
@@ -489,7 +489,7 @@ export function DissectionView({
             )}
           </button>
           {isRunning && stageText && (
-            <span className="text-xs text-[#9BA3B4]">{stageText}</span>
+            <span className="text-xs text-[#AD9B8B]">{stageText}</span>
           )}
         </div>
       </form>
@@ -499,7 +499,7 @@ export function DissectionView({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Player & Exports Column */}
           <aside className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-3.5 space-y-3">
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-3">
               {activeEntry.sourceType === "youtube" ? (
                 <YouTubePlayer
                   videoId={activeEntry.videoId}
@@ -515,14 +515,14 @@ export function DissectionView({
                   className="aspect-video w-full rounded-md bg-black border border-white/[0.08]"
                 />
               ) : (
-                <div className="flex aspect-video w-full items-center justify-center rounded-md bg-[#0E1014] text-xs text-[#8C95A8] px-4 text-center">
+                <div className="flex aspect-video w-full items-center justify-center rounded-md bg-[#120D0B] text-xs text-[#9D8B7B] px-4 text-center">
                   فایل محلی در این نشست بارگذاری نشده؛ گزارش کامل قابل بررسی و خروجی است.
                 </div>
               )}
 
               <div>
-                <h2 className="text-sm font-semibold text-[#F1F3F6] leading-6">{activeEntry.title}</h2>
-                <p className="text-[11px] text-[#8C95A8]">
+                <h2 className="text-sm font-semibold text-[#FBF4ED] leading-6">{activeEntry.title}</h2>
+                <p className="text-[11px] text-[#9D8B7B]">
                   {activeEntry.authorName} · {activeEntry.payload.ai_package.video_metadata.duration_label}
                 </p>
               </div>
@@ -532,7 +532,7 @@ export function DissectionView({
                 <button
                   type="button"
                   onClick={copyHuman}
-                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#0E1014] px-2.5 py-2 text-[#E2E6EE] hover:bg-[#1E2430] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#120D0B] px-2.5 py-2 text-[#EDE2D6] hover:bg-[#2A201B] cursor-pointer"
                 >
                   {copiedHuman ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                   <span>{copiedHuman ? "کپی شد" : "کپی گزارش انسانی"}</span>
@@ -540,7 +540,7 @@ export function DissectionView({
                 <button
                   type="button"
                   onClick={copyPrompt}
-                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#0E1014] px-2.5 py-2 text-[#E2E6EE] hover:bg-[#1E2430] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#120D0B] px-2.5 py-2 text-[#EDE2D6] hover:bg-[#2A201B] cursor-pointer"
                 >
                   {copiedPrompt ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                   <span>{copiedPrompt ? "کپی شد" : "کپی پرامپت نهایی"}</span>
@@ -564,7 +564,7 @@ export function DissectionView({
                       "application/json;charset=utf-8"
                     )
                   }
-                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#0E1014] px-2.5 py-2 text-[#E2E6EE] hover:bg-[#1E2430] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#120D0B] px-2.5 py-2 text-[#EDE2D6] hover:bg-[#2A201B] cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>دانلود JSON</span>
@@ -578,7 +578,7 @@ export function DissectionView({
                       "text/markdown;charset=utf-8"
                     )
                   }
-                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#0E1014] px-2.5 py-2 text-[#E2E6EE] hover:bg-[#1E2430] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 rounded-md border border-white/[0.12] bg-[#120D0B] px-2.5 py-2 text-[#EDE2D6] hover:bg-[#2A201B] cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>دانلود MD</span>
@@ -586,7 +586,7 @@ export function DissectionView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-[#0E1014] px-2.5 py-2 text-[#E2E6EE] hover:bg-[#1E2430] cursor-pointer"
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-md border border-white/[0.12] bg-[#120D0B] px-2.5 py-2 text-[#EDE2D6] hover:bg-[#2A201B] cursor-pointer"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   <span>چاپ / ذخیره PDF</span>
@@ -597,14 +597,14 @@ export function DissectionView({
 
           {/* Dual Reports Column */}
           <div className="lg:col-span-8 min-w-0 space-y-5">
-            <div className="grid grid-cols-2 gap-1 rounded-lg border border-white/[0.1] bg-[#141820] p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-white/[0.1] bg-[#1A1310] p-1">
               <button
                 type="button"
                 onClick={() => setActiveReportMode("human")}
                 className={`rounded-md py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
                   activeReportMode === "human"
                     ? "bg-[#D62839] text-white"
-                    : "text-[#9BA3B4] hover:text-white"
+                    : "text-[#AD9B8B] hover:text-white"
                 }`}
               >
                 گزارش A: کالبدشکافی انسانی
@@ -615,7 +615,7 @@ export function DissectionView({
                 className={`rounded-md py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
                   activeReportMode === "ai"
                     ? "bg-[#D62839] text-white"
-                    : "text-[#9BA3B4] hover:text-white"
+                    : "text-[#AD9B8B] hover:text-white"
                 }`}
               >
                 گزارش B: بسته‌ی اجرایی AI و JSON
@@ -650,10 +650,10 @@ export function DissectionView({
       {/* Saved Dissections History */}
       {items.length > 0 && (
         <section className="no-print border-t border-white/[0.08] pt-6 space-y-3">
-          <h3 className="text-sm font-semibold text-[#F1F3F6]">
+          <h3 className="text-sm font-semibold text-[#FBF4ED]">
             تاریخچه‌ی کالبدشکافی‌ها ({items.length})
           </h3>
-          <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#141820]">
+          <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#1A1310]">
             {items.map((item) => (
               <div
                 key={item.id}
@@ -666,8 +666,8 @@ export function DissectionView({
                   onClick={() => setActiveId(item.id)}
                   className="min-w-0 flex-1 text-right cursor-pointer"
                 >
-                  <p className="font-semibold text-[#F1F3F6] truncate">{item.title}</p>
-                  <p className="text-[#8C95A8]">
+                  <p className="font-semibold text-[#FBF4ED] truncate">{item.title}</p>
+                  <p className="text-[#9D8B7B]">
                     {item.sourceType === "youtube" ? "یوتیوب" : "آپلود محلی"} ·{" "}
                     {item.payload.ai_package.shots.length} نما ·{" "}
                     {item.payload.ai_package.identified_issues.length} نقد
@@ -701,7 +701,7 @@ export function DissectionView({
                     <button
                       type="button"
                       onClick={() => setPendingDeleteId(null)}
-                      className="rounded border border-white/[0.12] px-2 py-1 text-[11px] text-[#C6CCD8] cursor-pointer"
+                      className="rounded border border-white/[0.12] px-2 py-1 text-[11px] text-[#CEC0B1] cursor-pointer"
                     >
                       انصراف
                     </button>
@@ -711,7 +711,7 @@ export function DissectionView({
                     type="button"
                     onClick={() => setPendingDeleteId(item.id)}
                     aria-label="حذف"
-                    className="p-1.5 text-[#8C95A8] hover:text-[#FCA5A5] cursor-pointer"
+                    className="p-1.5 text-[#9D8B7B] hover:text-[#FCA5A5] cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

@@ -54,16 +54,16 @@ export function TopBar({
   signedInLabel,
 }: TopBarProps) {
   return (
-    <header className="h-[48px] shrink-0 flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-4 bg-[#0D0F14] border-b border-white/[0.06] select-none">
+    <header className="h-[48px] shrink-0 flex items-center justify-between gap-1.5 sm:gap-3 px-2 sm:px-4 bg-[#140F0D] border-b border-amber-200/[0.09] select-none">
       {/* Zone 1: Exit Current Project + Brand + Clean Project Controls */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
         {onExitProject && (
           <button
             type="button"
             data-testid="exit-project-btn"
             onClick={onExitProject}
             title="ذخیره، بستن کامل و خروج از پروژه فعلی"
-            className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 text-[11px] sm:text-xs font-bold text-cyan-200 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 text-[11px] sm:text-xs font-bold text-amber-200 bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/30 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">خروج از پروژه فعلی</span>
@@ -71,29 +71,36 @@ export function TopBar({
           </button>
         )}
 
-        <span className="text-[14px] sm:text-[15px] font-extrabold tracking-tight text-white whitespace-nowrap shrink-0">
-          تدوینگر
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <img
+            src="/icon.svg"
+            alt="تدوینگر"
+            className="w-6 h-6 rounded-md shadow-sm ring-1 ring-amber-300/25 shrink-0"
+          />
+          <span className="hidden sm:inline text-[14px] sm:text-[15px] font-extrabold tracking-tight text-[#FBF4ED] whitespace-nowrap shrink-0">
+            تدوینگر
+          </span>
+        </div>
 
         <button
           type="button"
           onClick={onOpenProjectManager}
-          className="hidden md:inline-flex items-center gap-1.5 text-[12px] text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[180px]"
+          className="hidden md:inline-flex items-center gap-1.5 text-[12px] text-amber-100/60 hover:text-[#FBF4ED] transition-colors whitespace-nowrap shrink-0 cursor-pointer max-w-[180px]"
           title="مدیریت پروژه، حافظه و سطل زباله"
         >
           <Database className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{projectName}</span>
         </button>
 
-        <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-mono-num text-slate-500 whitespace-nowrap shrink-0">
-          <span className="text-slate-300">{keptDurationLabel}</span>
+        <span className="hidden xl:inline-flex items-center gap-1 text-[11px] font-mono-num text-amber-100/40 whitespace-nowrap shrink-0">
+          <span className="text-amber-100/80">{keptDurationLabel}</span>
           <span>/</span>
           <span>{sourceDurationLabel}</span>
         </span>
       </div>
 
       {/* Zone 2: Minimal Typography Actions (Desktop) */}
-      <nav className="hidden lg:flex items-center gap-3.5 text-[12px] font-medium text-slate-300 min-w-0">
+      <nav className="hidden lg:flex items-center gap-3.5 text-[12px] font-medium text-amber-100/75 min-w-0">
         {onOpenTadvinBin && (
           <button
             type="button"
@@ -122,9 +129,9 @@ export function TopBar({
           <button
             type="button"
             onClick={onUploadClick}
-            className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 hover:text-[#FBF4ED] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 text-sky-400" />
+            <Upload className="w-3.5 h-3.5 text-amber-400" />
             {isDemoMode ? "آپلود ویدیو" : "تغییر ویدیو"}
           </button>
         )}
@@ -133,7 +140,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onClearVideo}
-            className="inline-flex items-center gap-1.5 text-red-400 hover:text-red-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-rose-400 hover:text-rose-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             title="پاک کردن ویدیوی آپلودشده"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -144,7 +151,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onSaveProject}
-          className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 hover:text-[#FBF4ED] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Save className="w-3.5 h-3.5" />
           {savedNotice ? "ذخیره شد" : "ذخیره"}
@@ -154,7 +161,7 @@ export function TopBar({
           type="button"
           onClick={onOpenAccount}
           className={`inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            signedInLabel ? "text-emerald-400 hover:text-emerald-300" : "hover:text-sky-300"
+            signedInLabel ? "text-emerald-400 hover:text-emerald-300" : "hover:text-amber-200"
           }`}
         >
           {signedInLabel ? <UserCheck className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
@@ -162,9 +169,9 @@ export function TopBar({
         </button>
       </nav>
 
-      {/* Zone 3: Ratio + Mobile Actions + CapCut Export CTA */}
+      {/* Zone 3: Ratio + Mobile Actions + Warm Export CTA */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <div className="hidden md:flex items-center bg-white/[0.05] rounded-md p-0.5">
+        <div className="hidden md:flex items-center bg-[#211915] border border-amber-200/[0.08] rounded-md p-0.5">
           {(["16:9", "9:16", "1:1"] as AspectRatio[]).map((r) => (
             <button
               key={r}
@@ -172,8 +179,8 @@ export function TopBar({
               onClick={() => onChangeAspectRatio(r)}
               className={`px-2 py-0.5 text-[10px] font-mono-num rounded cursor-pointer transition-colors ${
                 aspectRatio === r
-                  ? "bg-white/15 text-white font-semibold"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-amber-500/22 text-amber-200 font-semibold"
+                  : "text-amber-100/50 hover:text-[#FBF4ED]"
               }`}
             >
               {r}
@@ -218,7 +225,7 @@ export function TopBar({
           className={`lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg cursor-pointer ${
             signedInLabel
               ? "text-emerald-300 bg-emerald-500/15"
-              : "text-slate-300 bg-white/[0.06] hover:bg-white/[0.12]"
+              : "text-amber-100/75 bg-white/[0.06] hover:bg-white/[0.12]"
           }`}
         >
           {signedInLabel ? <UserCheck className="w-3.5 h-3.5" /> : <Cloud className="w-3.5 h-3.5" />}
@@ -227,7 +234,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onExportClick}
-          className="inline-flex items-center gap-1.5 h-8 px-3 sm:px-4 text-[12px] font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-8 px-3 sm:px-4 text-[12px] font-extrabold text-[#140D08] bg-gradient-to-l from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-lg shadow-[0_2px_12px_rgba(245,158,11,0.28)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           خروجی

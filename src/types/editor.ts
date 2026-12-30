@@ -353,6 +353,7 @@ export type TextStyleId =
 export type AspectRatio = "16:9" | "9:16" | "1:1";
 
 export type ChannelModeId =
+  | "general"
   | "football"
   | "boardgame"
   | "eating"
@@ -470,7 +471,13 @@ export interface CameraTrackingConfig {
   keyframes: CameraTrackKeyframe[];
 }
 
-export type PerformanceProfile = "balanced" | "lite" | "high";
+export type PerformanceProfile =
+  | "balanced"
+  | "lite"
+  | "high"
+  | "s24_eco"
+  | "s24_balanced"
+  | "s24_ultra_8k";
 
 export interface ColorAdjustments {
   brightness?: number; // -100..100 (0 = default)
@@ -908,6 +915,7 @@ export interface MemeEvent {
   attachToTrack?: boolean;
   crop?: ClipCrop;
   cropAspect?: string; // "free" | "16:9" | "9:16" | "1:1" | "4:5" | "4:3" | "21:9"
+  chromaKey?: ChromaKeyConfig;
 }
 
 export interface TextOverlay {
@@ -1032,7 +1040,7 @@ export interface EditingStylePreset {
   suggestions: string[];
 }
 
-export type ProxyResolution = "360p" | "480p" | "540p" | "720p";
+export type ProxyResolution = "360p" | "480p" | "540p" | "720p" | "1080p";
 export type ProxyQuality = "fast" | "balanced" | "sharp";
 export type ProxyMediaStatus =
   | "none"

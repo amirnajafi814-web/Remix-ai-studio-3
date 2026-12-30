@@ -183,6 +183,7 @@ function drawChannelModeDemoScene(
   mode: Exclude<ChannelModeId, "football">
 ) {
   const palettes: Record<Exclude<ChannelModeId, "football">, [string, string, string, string]> = {
+    general: ["#241812", "#3A2419", "#120C09", "#F59E0B"],
     boardgame: ["#0C192C", "#162A44", "#09131F", "#38BDF8"],
     eating: ["#2A0F14", "#4A1822", "#14080B", "#FB7185"],
     jokes: ["#1C1333", "#2E1E4F", "#0E0A19", "#A78BFA"],
@@ -197,6 +198,7 @@ function drawChannelModeDemoScene(
   };
 
   const titles: Record<Exclude<ChannelModeId, "football">, string[]> = {
+    general: ["قلاب سریع ۳ ثانیه اول", "ریتم تند و برش‌های هوشمند", "اوج و موشن‌گرافیک!", "جمع‌بندی جذاب"],
     boardgame: ["شروع بازی و چیدن مهره‌ها", "کل‌کل و بلوف سنگین!", "نوبت سرنوشت‌ساز", "برد باورنکردنی!"],
     eating: ["شمارش معکوس ۳، ۲، ۱!", "رقابت پرسرعت خوردن", "لحظه سوتی و جا موندن!", "اعلام برنده چالش"],
     jokes: ["شروع جوک‌های چرت!", "سکوت معذب‌کننده...", "انفجار خنده دونفره!", "نتیجه نهایی چالش"],

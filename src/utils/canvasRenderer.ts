@@ -1310,9 +1310,9 @@ function drawBrollOverlay(
   };
 
   if (chromaActive && clip.chromaKey && (imgEl || hasVideoFrame)) {
-    // Process green/blue/custom-screen keying on a reused offscreen canvas
-    const kw = Math.max(48, Math.min(480, Math.round(boxW)));
-    const kh = Math.max(48, Math.min(480, Math.round(boxH)));
+    // Process green/blue/custom-screen keying on a reused offscreen canvas (sharper cap for 4K/8K)
+    const kw = Math.max(48, Math.min(960, Math.round(boxW)));
+    const kh = Math.max(48, Math.min(960, Math.round(boxH)));
     if (!brollKeyCanvas) {
       brollKeyCanvas = document.createElement("canvas");
       brollKeyCtx = brollKeyCanvas.getContext("2d", { willReadFrequently: true });
@@ -2481,22 +2481,9 @@ function drawMemeOverlay(
   if (imageUrl) {
     const img = preloadImage(imageUrl);
     const radius = baseSize * 0.14;
+    const chromaActive = Boolean(meme.chromaKey?.enabled);
 
-    // Sticker shadow & crisp border
-    ctx.shadowColor = "rgba(0,0,0,0.65)";
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 8;
-    ctx.fillStyle = "#FFFFFF";
-    ctx.beginPath();
-    ctx.roundRect(-baseSize / 2 - 4, -baseSize / 2 - 4, baseSize + 8, baseSize + 8, radius + 3);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(-baseSize / 2, -baseSize / 2, baseSize, baseSize, radius);
-    ctx.clip();
-    if (img) {
+    if (chromaActive && meme.chromaKey && img) {
       const cropRect = meme.crop
         ? computeClipCropRect(img.naturalWidth, img.naturalHeight, meme.crop)
         : null;
@@ -2510,16 +2497,72 @@ function drawMemeOverlay(
       } else {
         dh = baseSize / sRatio;
       }
-      if (cropRect) {
-        ctx.drawImage(img, cropRect.sx, cropRect.sy, cropRect.sw, cropRect.sh, -dw / 2, -dh / 2, dw, dh);
-      } else {
-        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      const kw = Math.max(48, Math.min(720, Math.round(dw)));
+      const kh = Math.max(48, Math.min(720, Math.round(dh)));
+      if (!brollKeyCanvas) {
+        brollKeyCanvas = document.createElement("canvas");
+        brollKeyCtx = brollKeyCanvas.getContext("2d", { willReadFrequently: true });
+      }
+      if (brollKeyCanvas.width !== kw || brollKeyCanvas.height !== kh) {
+        brollKeyCanvas.width = kw;
+        brollKeyCanvas.height = kh;
+      }
+      if (brollKeyCtx) {
+        brollKeyCtx.clearRect(0, 0, kw, kh);
+        if (cropRect) {
+          brollKeyCtx.drawImage(img, cropRect.sx, cropRect.sy, cropRect.sw, cropRect.sh, 0, 0, kw, kh);
+        } else {
+          brollKeyCtx.drawImage(img, 0, 0, kw, kh);
+        }
+        try {
+          const imgData = brollKeyCtx.getImageData(0, 0, kw, kh);
+          applyChromaKeyToImageData(imgData.data, meme.chromaKey);
+          brollKeyCtx.putImageData(imgData, 0, 0);
+          ctx.drawImage(brollKeyCanvas, -dw / 2, -dh / 2, dw, dh);
+        } catch {
+          ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+        }
       }
     } else {
-      ctx.fillStyle = "#1E293B";
-      ctx.fillRect(-baseSize / 2, -baseSize / 2, baseSize, baseSize);
+      // Sticker shadow & crisp border
+      ctx.shadowColor = "rgba(0,0,0,0.65)";
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(-baseSize / 2 - 4, -baseSize / 2 - 4, baseSize + 8, baseSize + 8, radius + 3);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(-baseSize / 2, -baseSize / 2, baseSize, baseSize, radius);
+      ctx.clip();
+      if (img) {
+        const cropRect = meme.crop
+          ? computeClipCropRect(img.naturalWidth, img.naturalHeight, meme.crop)
+          : null;
+        const effW = cropRect ? cropRect.sw : img.naturalWidth;
+        const effH = cropRect ? cropRect.sh : img.naturalHeight;
+        const sRatio = effW / Math.max(1, effH);
+        let dw = baseSize;
+        let dh = baseSize;
+        if (sRatio > 1) {
+          dw = baseSize * sRatio;
+        } else {
+          dh = baseSize / sRatio;
+        }
+        if (cropRect) {
+          ctx.drawImage(img, cropRect.sx, cropRect.sy, cropRect.sw, cropRect.sh, -dw / 2, -dh / 2, dw, dh);
+        } else {
+          ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+        }
+      } else {
+        ctx.fillStyle = "#1E293B";
+        ctx.fillRect(-baseSize / 2, -baseSize / 2, baseSize, baseSize);
+      }
+      ctx.restore();
     }
-    ctx.restore();
   } else if (preset?.kind === "sticker") {
     // Expressive glossy sticker badge with bold emoji, animation wobble, and label
     const pillW = baseSize * 1.15;

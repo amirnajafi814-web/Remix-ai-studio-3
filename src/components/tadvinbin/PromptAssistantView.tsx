@@ -168,11 +168,11 @@ export function PromptAssistantView({
   if (structuredItems.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center space-y-4">
-        <Wand2 className="h-10 w-10 text-[#4B5364]" />
-        <h2 className="text-lg font-semibold text-[#F1F3F6]">
+        <Wand2 className="h-10 w-10 text-[#615145]" />
+        <h2 className="text-lg font-semibold text-[#FBF4ED]">
           دستیار ساخت ویدیو نیازمند حداقل یک گزارش تحلیل است
         </h2>
-        <p className="max-w-md text-sm leading-7 text-[#9BA3B4]">
+        <p className="max-w-md text-sm leading-7 text-[#AD9B8B]">
           پرامپت‌های این بخش دقیقاً بر اساس شواهد، نقاط قوت و ضعف واقعی ویدیو ساخته می‌شوند؛ نه حدس‌های بی‌اساس. ابتدا یک ویدیو را تحلیل کنید.
         </p>
         <button
@@ -189,27 +189,27 @@ export function PromptAssistantView({
   return (
     <div className="space-y-6">
       <div className="border-b border-white/[0.08] pb-5 space-y-1.5">
-        <h2 className="flex items-center gap-2 text-xl font-bold text-[#F1F3F6]">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-[#FBF4ED]">
           <Wand2 className="h-5 w-5 text-[#D62839]" />
           <span>دستیار ساخت ویدیو</span>
         </h2>
-        <p className="text-sm text-[#9BA3B4]">
+        <p className="text-sm text-[#AD9B8B]">
           تبدیل نتایج واقعی تحلیل به ۶ پرامپت آماده و قابل ویرایش برای تولید ویدیو، تصاویر مکمل، تدوین و صداگذاری
         </p>
       </div>
 
       {/* Controls */}
-      <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 sm:p-5 space-y-4">
+      <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 sm:p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label htmlFor="prompt-source" className="block text-xs font-medium text-[#E2E6EE]">
+            <label htmlFor="prompt-source" className="block text-xs font-medium text-[#EDE2D6]">
               انتخاب گزارش تحلیل مبنا:
             </label>
             <select
               id="prompt-source"
               value={selected?.id ?? ""}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="w-full rounded-md border border-white/[0.12] bg-[#0B0D11] px-3 py-2.5 text-xs text-[#F1F3F6] focus:border-[#D62839] focus:outline-none"
+              className="w-full rounded-md border border-white/[0.12] bg-[#0E0B0A] px-3 py-2.5 text-xs text-[#FBF4ED] focus:border-[#D62839] focus:outline-none"
             >
               {structuredItems.map((it) => (
                 <option key={it.id} value={it.id}>
@@ -220,7 +220,7 @@ export function PromptAssistantView({
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="prompt-dir" className="block text-xs font-medium text-[#E2E6EE]">
+            <label htmlFor="prompt-dir" className="block text-xs font-medium text-[#EDE2D6]">
               جهت‌دهی دلخواه (اختیاری):
             </label>
             <input
@@ -229,7 +229,7 @@ export function PromptAssistantView({
               value={direction}
               onChange={(e) => setDirection(e.target.value)}
               placeholder="مثلاً: برای ویدیوی شورتس ۶۰ ثانیه‌ای یا سبک سینمایی آرام..."
-              className="w-full rounded-md border border-white/[0.12] bg-[#0B0D11] px-3 py-2.5 text-xs text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+              className="w-full rounded-md border border-white/[0.12] bg-[#0E0B0A] px-3 py-2.5 text-xs text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
             />
           </div>
         </div>
@@ -258,7 +258,7 @@ export function PromptAssistantView({
             <button
               type="button"
               onClick={handleDownloadJson}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] px-4 py-2.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] px-4 py-2.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>دانلود JSON کامل</span>
@@ -287,15 +287,15 @@ export function PromptAssistantView({
           {PROMPT_FIELDS.map((field) => (
             <div
               key={field.key}
-              className="rounded-lg border border-white/[0.08] bg-[#141820] overflow-hidden"
+              className="rounded-lg border border-white/[0.08] bg-[#1A1310] overflow-hidden"
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
                 <div className="space-y-0.5">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[#F1F3F6]">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[#FBF4ED]">
                     {field.mono && <Code2 className="h-4 w-4 text-[#D62839]" />}
                     <span>{field.title}</span>
                   </h3>
-                  <p className="text-[11px] text-[#8C95A8]">{field.subtitle}</p>
+                  <p className="text-[11px] text-[#9D8B7B]">{field.subtitle}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {onSendToEditor && !field.mono && draftPack[field.key]?.trim() && (
@@ -311,7 +311,7 @@ export function PromptAssistantView({
                   <button
                     type="button"
                     onClick={() => handleCopy(field.key, draftPack[field.key])}
-                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-white/[0.12] px-3 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
                   >
                     {copiedKey === field.key ? (
                       <>
@@ -333,7 +333,7 @@ export function PromptAssistantView({
                   dir={field.mono ? "ltr" : "rtl"}
                   value={draftPack[field.key]}
                   onChange={(e) => handleEditField(field.key, e.target.value)}
-                  className={`w-full rounded-md border border-white/[0.08] bg-[#0B0D11] p-3 text-xs leading-6 text-[#E2E6EE] focus:border-[#D62839] focus:outline-none ${
+                  className={`w-full rounded-md border border-white/[0.08] bg-[#0E0B0A] p-3 text-xs leading-6 text-[#EDE2D6] focus:border-[#D62839] focus:outline-none ${
                     field.mono ? "font-mono text-left" : ""
                   }`}
                 />

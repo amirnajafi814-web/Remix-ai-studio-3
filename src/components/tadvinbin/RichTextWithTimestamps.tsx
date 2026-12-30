@@ -23,7 +23,7 @@ export function TimestampButton({
       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-colors tabular-time cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62839] ${
         active
           ? "bg-[#D62839] text-white"
-          : "bg-white/[0.06] text-[#F1F3F6] hover:bg-[#D62839]/25 hover:text-white"
+          : "bg-white/[0.06] text-[#FBF4ED] hover:bg-[#D62839]/25 hover:text-white"
       }`}
     >
       <Play className="w-2.5 h-2.5 fill-current shrink-0" />
@@ -70,7 +70,7 @@ function renderInlineSegments(
 
     if (isBold) {
       nodes.push(
-        <strong key={`b-${lineKey}-${bIdx}`} className="font-semibold text-[#F1F3F6]">
+        <strong key={`b-${lineKey}-${bIdx}`} className="font-semibold text-[#FBF4ED]">
           {pieceNodes}
         </strong>
       );
@@ -95,7 +95,7 @@ export function RichTextWithTimestamps({ text, onSeek, className = "" }: RichTex
 
         if (line.startsWith("### ")) {
           return (
-            <h4 key={`h4-${idx}`} className="text-sm font-semibold text-[#F1F3F6] pt-2">
+            <h4 key={`h4-${idx}`} className="text-sm font-semibold text-[#FBF4ED] pt-2">
               {renderInlineSegments(line.slice(4), idx, onSeek)}
             </h4>
           );
@@ -103,7 +103,7 @@ export function RichTextWithTimestamps({ text, onSeek, className = "" }: RichTex
 
         if (line.startsWith("## ")) {
           return (
-            <h3 key={`h3-${idx}`} className="text-base font-semibold text-[#F1F3F6] pt-3">
+            <h3 key={`h3-${idx}`} className="text-base font-semibold text-[#FBF4ED] pt-3">
               {renderInlineSegments(line.slice(3), idx, onSeek)}
             </h3>
           );
@@ -111,7 +111,7 @@ export function RichTextWithTimestamps({ text, onSeek, className = "" }: RichTex
 
         if (line.startsWith("# ")) {
           return (
-            <h2 key={`h2-${idx}`} className="text-lg font-bold text-[#F1F3F6] pt-2">
+            <h2 key={`h2-${idx}`} className="text-lg font-bold text-[#FBF4ED] pt-2">
               {renderInlineSegments(line.slice(2), idx, onSeek)}
             </h2>
           );

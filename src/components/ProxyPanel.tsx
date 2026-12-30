@@ -11,11 +11,13 @@ import {
   XCircle,
 } from "lucide-react";
 import type {
+  PerformanceProfile,
   ProxyMediaRecord,
   ProxyQuality,
   ProxyResolution,
   ProxySettings,
 } from "../types/editor";
+import { getRecommended8kWorkflowTip } from "../utils/deviceProfiles";
 import { formatBytes } from "../utils/exportPlanner";
 import {
   estimateProxySizeBytes,
@@ -40,6 +42,8 @@ interface ProxyPanelProps {
   onDeleteProxy: (mediaId: string) => void;
   onClearAllProxies: () => void;
   onRelinkOriginal: () => void;
+  performanceProfile?: PerformanceProfile;
+  freeBytes?: number | null;
 }
 
 const STATUS_LABELS: Record<ProxyMediaRecord["status"], string> = {
@@ -70,6 +74,8 @@ export function ProxyPanel({
   onDeleteProxy,
   onClearAllProxies,
   onRelinkOriginal,
+  performanceProfile = "balanced",
+  freeBytes = null,
 }: ProxyPanelProps) {
   const mem = getMemoryHealthSnapshot();
   const estProxyBytes = estimateProxySizeBytes(
@@ -78,9 +84,15 @@ export function ProxyPanel({
     proxySettings.quality
   );
   const mainProxy = proxyRecords.find((r) => r.sourceKind === "main_video");
+  const workflow8kTip = getRecommended8kWorkflowTip({
+    sourceWidth,
+    sourceHeight,
+    profile: performanceProfile,
+    freeBytes,
+  });
 
   return (
-    <div className="p-3 rounded-lg bg-[#0D1016] border border-white/[0.08] space-y-3">
+    <div className="p-3 rounded-xl bg-[#140F0D] border border-amber-200/[0.1] space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
           <Layers className="w-3.5 h-3.5 text-amber-400" />
@@ -105,22 +117,33 @@ export function ProxyPanel({
         </span>
       </div>
 
+      {workflow8kTip && (
+        <div
+          data-testid="proxy-8k-tip"
+          className="flex items-start gap-2 p-2.5 rounded-md bg-amber-500/12 border border-amber-400/35 text-[10.5px] text-amber-100 leading-5"
+        >
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+          <span>{workflow8kTip}</span>
+        </div>
+      )}
+
       {/* Resolution & quality config */}
       <div className="grid grid-cols-2 gap-2 text-[11px]">
         <div className="space-y-1">
-          <label className="block text-slate-400">وضوح پروکسی</label>
+          <label className="block text-amber-100/70">وضوح پروکسی</label>
           <select
             aria-label="وضوح پروکسی"
             value={proxySettings.resolution}
             onChange={(e) =>
               onChangeSettings({ resolution: e.target.value as ProxyResolution })
             }
-            className="w-full px-2 py-1.5 rounded bg-[#171B24] border border-white/10 text-slate-100"
+            className="w-full px-2 py-1.5 rounded bg-[#1A1310] border border-amber-200/[0.12] text-[#FBF4ED]"
           >
             <option value="360p">360p (فوق‌سبک موبایل)</option>
-            <option value="480p">480p (پیشنهادی ۸GB RAM)</option>
+            <option value="480p">480p (پیشنهادی نوت ۱۴)</option>
             <option value="540p">540p (متعادل)</option>
-            <option value="720p">720p (واضح)</option>
+            <option value="720p">720p (واضح / S24 خنک)</option>
+            <option value="1080p">1080p (مخصوص فایل 8K / S24 Ultra)</option>
           </select>
         </div>
         <div className="space-y-1">

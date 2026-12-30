@@ -557,7 +557,9 @@ export function getProxyDimensions(
       ? 480
       : resolution === "540p"
       ? 540
-      : 720;
+      : resolution === "720p"
+      ? 720
+      : 1080;
   const aspect =
     sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 16 / 9;
   const makeEven = (n: number) => {
@@ -583,7 +585,9 @@ export function getProxyBitrate(
       ? 1_100_000
       : resolution === "540p"
       ? 1_550_000
-      : 2_300_000;
+      : resolution === "720p"
+      ? 2_300_000
+      : 4_500_000;
   const mult = quality === "fast" ? 0.7 : quality === "sharp" ? 1.35 : 1;
   return Math.round((base * mult) / 50_000) * 50_000;
 }
@@ -612,6 +616,7 @@ export function shouldRecommendProxy(
   if (isAndroid && (mb >= 180 || width >= 1920 || height >= 1920 || durationSec >= 900)) {
     return true;
   }
+  if (Math.max(width, height) >= 7000) return true;
   return width >= 2560 || height >= 1440 || durationSec >= 1800;
 }
 

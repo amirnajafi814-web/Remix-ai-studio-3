@@ -39,8 +39,8 @@ export function FollowUpChat({
   return (
     <div className="flex flex-col">
       <div className="mb-3">
-        <h3 className="text-sm font-semibold text-[#F1F3F6]">پرسش مستقیم از ویدیو</h3>
-        <p className="mt-1 text-xs text-[#9BA3B4]">
+        <h3 className="text-sm font-semibold text-[#FBF4ED]">پرسش مستقیم از ویدیو</h3>
+        <p className="mt-1 text-xs text-[#AD9B8B]">
           درباره هر صحنه، افکت یا تایم‌کد مشخص سؤال بپرسید تا مستقیم روی همین ویدیو بررسی شود.
         </p>
       </div>
@@ -53,7 +53,7 @@ export function FollowUpChat({
               type="button"
               onClick={() => onSend(q)}
               disabled={isLoading}
-              className="rounded-md border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs text-[#C6CCD8] transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] hover:text-white cursor-pointer disabled:opacity-50"
+              className="rounded-md border border-white/[0.09] bg-white/[0.03] px-2.5 py-1.5 text-xs text-[#CEC0B1] transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] hover:text-white cursor-pointer disabled:opacity-50"
             >
               {q}
             </button>
@@ -70,11 +70,11 @@ export function FollowUpChat({
               key={msg.id}
               className={`rounded-lg px-3.5 py-2.5 text-sm ${
                 msg.role === "user"
-                  ? "bg-[#1E2430] text-[#F1F3F6] border border-white/[0.08]"
-                  : "bg-[#141820] text-[#D3D8E2] border border-white/[0.06]"
+                  ? "bg-[#2A201B] text-[#FBF4ED] border border-white/[0.08]"
+                  : "bg-[#1A1310] text-[#D3D8E2] border border-white/[0.06]"
               }`}
             >
-              <div className="mb-1 text-[11px] font-medium text-[#8C95A8]">
+              <div className="mb-1 text-[11px] font-medium text-[#9D8B7B]">
                 {msg.role === "user" ? "پرسش شما" : "پاسخ بر اساس ویدیو"}
               </div>
               {msg.role === "user" ? (
@@ -86,7 +86,7 @@ export function FollowUpChat({
           ))}
 
           {isLoading && (
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#141820] px-3.5 py-3 text-xs text-[#9BA3B4]">
+            <div className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-[#1A1310] px-3.5 py-3 text-xs text-[#AD9B8B]">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D62839]" />
               <span>در حال بررسی مستقیم ویدیو برای پاسخ...</span>
             </div>
@@ -112,7 +112,7 @@ export function FollowUpChat({
           }}
           rows={1}
           placeholder="مثلاً: بین 01:00 تا 01:30 چه ضعفی در کات‌ها هست؟"
-          className="flex-1 min-w-0 resize-none rounded-md border border-white/[0.12] bg-[#0B0D11] px-3 py-2.5 text-sm text-[#F1F3F6] placeholder-[#6B7487] focus:border-[#D62839] focus:outline-none focus:ring-1 focus:ring-[#D62839]"
+          className="flex-1 min-w-0 resize-none rounded-md border border-white/[0.12] bg-[#0E0B0A] px-3 py-2.5 text-sm text-[#FBF4ED] placeholder-[#847364] focus:border-[#D62839] focus:outline-none focus:ring-1 focus:ring-[#D62839]"
         />
         <button
           type="submit"

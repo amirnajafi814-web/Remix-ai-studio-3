@@ -114,7 +114,7 @@ function MetaBadge({
         </span>
       )}
       {confidence && (
-        <span className="rounded border border-white/[0.1] bg-white/[0.03] px-1.5 py-0.5 text-[#9BA3B4]">
+        <span className="rounded border border-white/[0.1] bg-white/[0.03] px-1.5 py-0.5 text-[#AD9B8B]">
           اطمینان: {confidence}
         </span>
       )}
@@ -125,7 +125,7 @@ function MetaBadge({
 function priorityTextColor(priority: "فوری" | "مهم" | "پیشنهادی"): string {
   if (priority === "فوری") return "text-[#F87171]";
   if (priority === "مهم") return "text-[#FBBF24]";
-  return "text-[#9BA3B4]";
+  return "text-[#AD9B8B]";
 }
 
 function scoreColorClass(score: number): string {
@@ -246,7 +246,7 @@ export function AnalysisReportView({
       <button
         type="button"
         onClick={() => copyText("text", buildPlainTextExport(analysis))}
-        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
       >
         {copiedKey === "text" ? (
           <Check className="h-3.5 w-3.5 text-[#4ADE80]" />
@@ -262,7 +262,7 @@ export function AnalysisReportView({
             analysis.report.kind === "structured" &&
             copyText("chapters", buildYouTubeChapters(analysis.report))
           }
-          className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
         >
           {copiedKey === "chapters" ? (
             <Check className="h-3.5 w-3.5 text-[#4ADE80]" />
@@ -276,7 +276,7 @@ export function AnalysisReportView({
         type="button"
         onClick={handleDownloadJson}
         title="خروجی ساختاریافته JSON برای انتقال به هوش مصنوعی دیگر"
-        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
       >
         <Code2 className="h-3.5 w-3.5" />
         <span>JSON</span>
@@ -284,7 +284,7 @@ export function AnalysisReportView({
       <button
         type="button"
         onClick={handleDownloadMarkdown}
-        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
       >
         <FileText className="h-3.5 w-3.5" />
         <span>MD</span>
@@ -294,7 +294,7 @@ export function AnalysisReportView({
           <button
             type="button"
             onClick={handleDownloadSrt}
-            className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
           >
             <Subtitles className="h-3.5 w-3.5" />
             <span>SRT</span>
@@ -302,7 +302,7 @@ export function AnalysisReportView({
           <button
             type="button"
             onClick={handleDownloadIssues}
-            className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
           >
             <ListChecks className="h-3.5 w-3.5" />
             <span>فهرست اصلاحات</span>
@@ -312,7 +312,7 @@ export function AnalysisReportView({
       <button
         type="button"
         onClick={() => window.print()}
-        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer whitespace-nowrap"
       >
         <Printer className="h-3.5 w-3.5" />
         <span>PDF</span>
@@ -321,7 +321,7 @@ export function AnalysisReportView({
         type="button"
         onClick={onReanalyze}
         disabled={isReanalyzing}
-        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#E2E6EE] hover:bg-white/[0.06] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] px-2.5 py-1.5 text-xs font-medium text-[#EDE2D6] hover:bg-white/[0.06] disabled:opacity-50 cursor-pointer whitespace-nowrap"
       >
         <RotateCcw className={`h-3.5 w-3.5 ${isReanalyzing ? "animate-spin" : ""}`} />
         <span>بازبینی مجدد</span>
@@ -334,12 +334,12 @@ export function AnalysisReportView({
     return (
       <div className="space-y-6">
         <div className="space-y-3 border-b border-white/[0.08] pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#9BA3B4]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#AD9B8B]">
             <span>{ANALYSIS_MODE_META.custom.label}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-time">{analysis.metadata.videoId}</span>
           </div>
-          <h2 className="text-xl font-bold text-[#F1F3F6] leading-snug text-balance">
+          <h2 className="text-xl font-bold text-[#FBF4ED] leading-snug text-balance">
             {custom.question}
           </h2>
           {exportBar}
@@ -353,7 +353,7 @@ export function AnalysisReportView({
 
         {custom.keyTimestamps.length > 0 && (
           <section className="border-t border-white/[0.08] pt-6">
-            <h3 className="mb-3 text-sm font-semibold text-[#F1F3F6]">
+            <h3 className="mb-3 text-sm font-semibold text-[#FBF4ED]">
               تایم‌کدهای اشاره‌شده
             </h3>
             <div className="divide-y divide-white/[0.06]">
@@ -367,7 +367,7 @@ export function AnalysisReportView({
                     seconds={ts.seconds}
                     onSeek={onSeek}
                   />
-                  <p className="text-[#C6CCD8] leading-6 min-w-0 flex-1">
+                  <p className="text-[#CEC0B1] leading-6 min-w-0 flex-1">
                     {ts.observation}
                   </p>
                 </div>
@@ -421,7 +421,7 @@ export function AnalysisReportView({
       {/* Header & Actions */}
       <div className="space-y-4">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#9BA3B4]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#AD9B8B]">
             <span>{r.videoGenre}</span>
             <span aria-hidden="true">·</span>
             <span>{ANALYSIS_MODE_META[r.mode].label}</span>
@@ -434,7 +434,7 @@ export function AnalysisReportView({
             {analysis.versionLabel && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="rounded border border-white/[0.12] px-1.5 py-0.5 text-[#E2E6EE]">
+                <span className="rounded border border-white/[0.12] px-1.5 py-0.5 text-[#EDE2D6]">
                   {analysis.versionLabel}
                 </span>
               </>
@@ -446,7 +446,7 @@ export function AnalysisReportView({
               </>
             )}
           </div>
-          <h2 className="text-2xl font-bold text-[#F1F3F6] leading-snug text-balance">
+          <h2 className="text-2xl font-bold text-[#FBF4ED] leading-snug text-balance">
             گزارش تحلیل هوشمند ویدیو
           </h2>
         </div>
@@ -486,10 +486,10 @@ export function AnalysisReportView({
         {exportBar}
 
         {/* Scorecard */}
-        <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-3.5">
+        <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-3.5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1">
-              <span className="block text-xs text-[#9BA3B4]">
+              <span className="block text-xs text-[#AD9B8B]">
                 شاخص ترکیبی محورهای بررسی‌شده
               </span>
               <div className="flex items-baseline gap-1.5">
@@ -500,14 +500,14 @@ export function AnalysisReportView({
                 >
                   {scorecard.score}
                 </span>
-                <span className="text-xs text-[#6B7487] tabular-time">/ 100</span>
+                <span className="text-xs text-[#847364] tabular-time">/ 100</span>
               </div>
             </div>
 
             <div className="no-print flex flex-wrap items-center gap-1.5 text-xs">
               {(
                 [
-                  { id: "all", label: `همه (${scorecard.total})`, activeClass: "bg-[#242A36] text-white" },
+                  { id: "all", label: `همه (${scorecard.total})`, activeClass: "bg-[#33261F] text-white" },
                   { id: "قوی", label: `قوی (${scorecard.strong})`, activeClass: "bg-[#4ADE80]/20 text-[#4ADE80]" },
                   { id: "متعادل", label: `متعادل (${scorecard.balanced})`, activeClass: "bg-[#FBBF24]/20 text-[#FBBF24]" },
                   { id: "نیازمند بهبود", label: `نیازمند بهبود (${scorecard.weak})`, activeClass: "bg-[#F87171]/20 text-[#F87171]" },
@@ -525,7 +525,7 @@ export function AnalysisReportView({
                   className={`rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     assessmentFilter === chip.id
                       ? chip.activeClass
-                      : "text-[#8C95A8] hover:bg-white/[0.05] hover:text-[#E2E6EE]"
+                      : "text-[#9D8B7B] hover:bg-white/[0.05] hover:text-[#EDE2D6]"
                   }`}
                 >
                   {chip.label}
@@ -535,7 +535,7 @@ export function AnalysisReportView({
           </div>
 
           <div
-            className="flex h-2 w-full overflow-hidden rounded-full bg-[#242A36]"
+            className="flex h-2 w-full overflow-hidden rounded-full bg-[#33261F]"
             aria-hidden="true"
           >
             {strongPct > 0 && (
@@ -551,18 +551,18 @@ export function AnalysisReportView({
 
           {totalChecklistItems > 0 && onToggleCheck && (
             <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-xs">
-              <span className="text-[#9BA3B4]">پیشرفت چک‌لیست اصلاح تدوین:</span>
-              <span className="font-medium text-[#F1F3F6] tabular-time">
+              <span className="text-[#AD9B8B]">پیشرفت چک‌لیست اصلاح تدوین:</span>
+              <span className="font-medium text-[#FBF4ED] tabular-time">
                 {doneChecklistCount} از {totalChecklistItems} انجام شده
               </span>
             </div>
           )}
         </div>
 
-        <p className="text-[15px] leading-8 text-[#D8DDE6]">{r.summary}</p>
+        <p className="text-[15px] leading-8 text-[#E0D4C7]">{r.summary}</p>
 
         {/* Honest Reliability Note */}
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9BA3B4] border-y border-white/[0.06] py-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#AD9B8B] border-y border-white/[0.06] py-2.5">
           <MetaBadge basis="مشاهده‌شده" />
           <span>مواردی که مستقیماً در تصویر/صدا دیده شده</span>
           <span aria-hidden="true">·</span>
@@ -580,30 +580,30 @@ export function AnalysisReportView({
               if (!segStart.trim() && !segEnd.trim()) return;
               onInspectSegment(segStart.trim(), segEnd.trim());
             }}
-            className="no-print flex flex-wrap items-center gap-2.5 rounded-md border border-white/[0.08] bg-[#141820] px-3.5 py-2.5 text-xs"
+            className="no-print flex flex-wrap items-center gap-2.5 rounded-md border border-white/[0.08] bg-[#1A1310] px-3.5 py-2.5 text-xs"
           >
-            <span className="text-[#9BA3B4] shrink-0">بازرسی دقیق‌تر یک بازه زمانی:</span>
+            <span className="text-[#AD9B8B] shrink-0">بازرسی دقیق‌تر یک بازه زمانی:</span>
             <input
               type="text"
               dir="ltr"
               value={segStart}
               onChange={(e) => setSegStart(e.target.value)}
               placeholder="00:00"
-              className="w-20 rounded border border-white/[0.12] bg-[#0B0D11] px-2 py-1 text-center font-mono text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+              className="w-20 rounded border border-white/[0.12] bg-[#0E0B0A] px-2 py-1 text-center font-mono text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
             />
-            <span className="text-[#6B7487]">تا</span>
+            <span className="text-[#847364]">تا</span>
             <input
               type="text"
               dir="ltr"
               value={segEnd}
               onChange={(e) => setSegEnd(e.target.value)}
               placeholder="05:00"
-              className="w-20 rounded border border-white/[0.12] bg-[#0B0D11] px-2 py-1 text-center font-mono text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+              className="w-20 rounded border border-white/[0.12] bg-[#0E0B0A] px-2 py-1 text-center font-mono text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
             />
             <button
               type="submit"
               disabled={isReanalyzing || (!segStart.trim() && !segEnd.trim())}
-              className="rounded bg-[#242A36] px-3 py-1.5 font-medium text-[#F1F3F6] hover:bg-[#D62839] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+              className="rounded bg-[#33261F] px-3 py-1.5 font-medium text-[#FBF4ED] hover:bg-[#D62839] disabled:opacity-45 cursor-pointer whitespace-nowrap"
             >
               بررسی همین بازه
             </button>
@@ -611,10 +611,10 @@ export function AnalysisReportView({
         )}
 
         {onUpdateNotes && (
-          <details className="no-print rounded-md border border-white/[0.08] bg-[#141820]">
-            <summary className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-xs font-medium text-[#C6CCD8] hover:text-white">
+          <details className="no-print rounded-md border border-white/[0.08] bg-[#1A1310]">
+            <summary className="flex cursor-pointer items-center justify-between px-4 py-2.5 text-xs font-medium text-[#CEC0B1] hover:text-white">
               <span>یادداشت‌های شخصی این گزارش {analysis.notes?.trim() ? "•" : ""}</span>
-              <ChevronDown className="h-4 w-4 text-[#8C95A8]" />
+              <ChevronDown className="h-4 w-4 text-[#9D8B7B]" />
             </summary>
             <div className="border-t border-white/[0.06] p-3">
               <textarea
@@ -622,7 +622,7 @@ export function AnalysisReportView({
                 value={analysis.notes ?? ""}
                 onChange={(e) => onUpdateNotes(e.target.value)}
                 placeholder="یادداشت برای خودتان یا تدوینگر (خودکار در این دستگاه ذخیره می‌شود)..."
-                className="w-full rounded-md border border-white/[0.1] bg-[#0B0D11] px-3 py-2 text-xs leading-6 text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+                className="w-full rounded-md border border-white/[0.1] bg-[#0E0B0A] px-3 py-2 text-xs leading-6 text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
               />
             </div>
           </details>
@@ -645,8 +645,8 @@ export function AnalysisReportView({
             onClick={() => setActiveTab(tab.id)}
             className={`relative pb-3 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === tab.id
-                ? "text-[#F1F3F6]"
-                : "text-[#8C95A8] hover:text-[#D8DDE6]"
+                ? "text-[#FBF4ED]"
+                : "text-[#9D8B7B] hover:text-[#E0D4C7]"
             }`}
           >
             {tab.label}
@@ -661,21 +661,21 @@ export function AnalysisReportView({
       {showHook && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg font-bold text-[#F1F3F6]">تحلیل قلاب و نگه‌داشت مخاطب</h3>
+            <h3 className="text-lg font-bold text-[#FBF4ED]">تحلیل قلاب و نگه‌داشت مخاطب</h3>
             {r.hookAudit && <MetaBadge confidence={r.hookAudit.confidence} />}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2">
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold text-[#F1F3F6]">
+                <h4 className="text-sm font-semibold text-[#FBF4ED]">
                   سه ثانیه اول و قلاب شروع
                 </h4>
                 <AssessmentLabel
                   value={r.hookAudit?.firstThreeSecondsAssessment ?? r.hookAnalysis.assessment}
                 />
               </div>
-              <p className="text-sm leading-7 text-[#C6CCD8]">
+              <p className="text-sm leading-7 text-[#CEC0B1]">
                 {r.hookAudit?.firstThreeSecondsDetail ?? r.hookAnalysis.detail}
               </p>
               <div className="pt-1 flex items-center gap-2">
@@ -684,17 +684,17 @@ export function AnalysisReportView({
                   seconds={r.hookAudit?.mainHookSeconds ?? r.hookAnalysis.seconds}
                   onSeek={onSeek}
                 />
-                <span className="text-xs text-[#9BA3B4]">
+                <span className="text-xs text-[#AD9B8B]">
                   {r.hookAudit?.mainHookDescription || "لحظه قلاب اصلی"}
                 </span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2">
-              <h4 className="text-sm font-semibold text-[#F1F3F6]">جمع‌بندی کلی و عوامل نگهداشت</h4>
-              <p className="text-sm leading-7 text-[#C6CCD8]">{r.overallImpression}</p>
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2">
+              <h4 className="text-sm font-semibold text-[#FBF4ED]">جمع‌بندی کلی و عوامل نگهداشت</h4>
+              <p className="text-sm leading-7 text-[#CEC0B1]">{r.overallImpression}</p>
               {r.hookAudit?.retentionTriggers && r.hookAudit.retentionTriggers.length > 0 && (
-                <ul className="pt-1 list-disc list-inside space-y-1 text-xs text-[#AAB3C4]">
+                <ul className="pt-1 list-disc list-inside space-y-1 text-xs text-[#B8A695]">
                   {r.hookAudit.retentionTriggers.map((t, i) => (
                     <li key={i}>{t}</li>
                   ))}
@@ -704,7 +704,7 @@ export function AnalysisReportView({
           </div>
 
           {r.hookAudit && r.hookAudit.dropOffRisks.length > 0 && (
-            <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-3">
+            <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-3">
               <h4 className="text-sm font-semibold text-[#F87171]">
                 نقاط خطر خروج مخاطب و بخش‌های کند / کم‌اثر
               </h4>
@@ -718,7 +718,7 @@ export function AnalysisReportView({
                           seconds={risk.seconds}
                           onSeek={onSeek}
                         />
-                        <span className="text-xs font-semibold text-[#E2E6EE]">
+                        <span className="text-xs font-semibold text-[#EDE2D6]">
                           {risk.type}
                         </span>
                       </div>
@@ -726,8 +726,8 @@ export function AnalysisReportView({
                         اولویت: {risk.priority}
                       </span>
                     </div>
-                    <p className="text-xs leading-6 text-[#B8C0CF]">{risk.reason}</p>
-                    <p className="text-xs leading-6 text-[#E2E6EE] bg-[#0F131A] rounded px-3 py-1.5">
+                    <p className="text-xs leading-6 text-[#C2B2A2]">{risk.reason}</p>
+                    <p className="text-xs leading-6 text-[#EDE2D6] bg-[#17110E] rounded px-3 py-1.5">
                       <span className="font-semibold">راهکار: </span>
                       {risk.fix}
                     </p>
@@ -739,17 +739,17 @@ export function AnalysisReportView({
 
           {r.hookAudit && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1.5">
-                <span className="font-semibold text-[#F1F3F6]">بهبود شروع</span>
-                <p className="leading-6 text-[#AAB3C4]">{r.hookAudit.introRecommendation}</p>
+              <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1.5">
+                <span className="font-semibold text-[#FBF4ED]">بهبود شروع</span>
+                <p className="leading-6 text-[#B8A695]">{r.hookAudit.introRecommendation}</p>
               </div>
-              <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1.5">
-                <span className="font-semibold text-[#F1F3F6]">بهبود میانه</span>
-                <p className="leading-6 text-[#AAB3C4]">{r.hookAudit.midRecommendation}</p>
+              <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1.5">
+                <span className="font-semibold text-[#FBF4ED]">بهبود میانه</span>
+                <p className="leading-6 text-[#B8A695]">{r.hookAudit.midRecommendation}</p>
               </div>
-              <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1.5">
-                <span className="font-semibold text-[#F1F3F6]">بهبود پایان</span>
-                <p className="leading-6 text-[#AAB3C4]">{r.hookAudit.outroRecommendation}</p>
+              <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1.5">
+                <span className="font-semibold text-[#FBF4ED]">بهبود پایان</span>
+                <p className="leading-6 text-[#B8A695]">{r.hookAudit.outroRecommendation}</p>
               </div>
             </div>
           )}
@@ -760,8 +760,8 @@ export function AnalysisReportView({
       {showScenes && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-lg font-bold text-[#F1F3F6]">تقسیم صحنه‌ها و نماها</h3>
-            <span className="text-xs text-[#8C95A8]">
+            <h3 className="text-lg font-bold text-[#FBF4ED]">تقسیم صحنه‌ها و نماها</h3>
+            <span className="text-xs text-[#9D8B7B]">
               {analysis.metadata.sourceType === "upload"
                 ? "فریم‌های واقعی از فایل آپلودشده استخراج می‌شوند"
                 : "برای لینک‌های یوتیوب به‌دلیل محدودیت مرورگر، پخش‌کننده مستقیم روی هر تایم‌کد باز می‌شود"}
@@ -769,7 +769,7 @@ export function AnalysisReportView({
           </div>
 
           {!r.scenes || r.scenes.length === 0 ? (
-            <div className="rounded-md border border-white/[0.08] bg-[#141820] p-5 text-xs leading-6 text-[#9BA3B4]">
+            <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-5 text-xs leading-6 text-[#AD9B8B]">
               این گزارش با نسخه قبلی ذخیره شده و تقسیم صحنه‌ها را ندارد. با زدن «بازبینی مجدد» گزارش کامل صحنه‌ها، قلاب ۳ ثانیه اول و تحلیل صدا ساخته می‌شود.
             </div>
           ) : (
@@ -780,11 +780,11 @@ export function AnalysisReportView({
                   <details
                     key={sc.index}
                     open={sc.index <= 2}
-                    className="group rounded-lg border border-white/[0.08] bg-[#141820] overflow-hidden"
+                    className="group rounded-lg border border-white/[0.08] bg-[#1A1310] overflow-hidden"
                   >
                     <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 hover:bg-white/[0.02]">
                       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                        <span className="text-xs text-[#6B7487] tabular-time">
+                        <span className="text-xs text-[#847364] tabular-time">
                           #{sc.index}
                         </span>
                         <TimestampButton
@@ -792,7 +792,7 @@ export function AnalysisReportView({
                           seconds={sc.startSeconds}
                           onSeek={(sec) => onSeek(sec)}
                         />
-                        <span className="text-sm font-semibold text-[#F1F3F6] truncate">
+                        <span className="text-sm font-semibold text-[#FBF4ED] truncate">
                           {sc.title}
                         </span>
                       </div>
@@ -800,7 +800,7 @@ export function AnalysisReportView({
                         <div className="hidden sm:block">
                           <MetaBadge basis={sc.basis} confidence={sc.confidence} />
                         </div>
-                        <ChevronDown className="h-4 w-4 text-[#8C95A8] transition-transform group-open:rotate-180" />
+                        <ChevronDown className="h-4 w-4 text-[#9D8B7B] transition-transform group-open:rotate-180" />
                       </div>
                     </summary>
 
@@ -825,28 +825,28 @@ export function AnalysisReportView({
                         <div className="sm:hidden">
                           <MetaBadge basis={sc.basis} confidence={sc.confidence} />
                         </div>
-                        <p className="text-[#D8DDE6]">
+                        <p className="text-[#E0D4C7]">
                           <span className="font-semibold text-white">اتفاقات تصویری: </span>
                           {sc.visualEvents}
                         </p>
                         {sc.onScreenText && (
-                          <p className="text-[#C6CCD8]">
+                          <p className="text-[#CEC0B1]">
                             <span className="font-semibold text-white">متن روی تصویر: </span>
                             {sc.onScreenText}
                           </p>
                         )}
                         {sc.audioCues && (
-                          <p className="text-[#C6CCD8]">
+                          <p className="text-[#CEC0B1]">
                             <span className="font-semibold text-white">صدا و افکت: </span>
                             {sc.audioCues}
                           </p>
                         )}
-                        <p className="text-[#AAB3C4]">
-                          <span className="font-semibold text-[#F1F3F6]">ریتم: </span>
+                        <p className="text-[#B8A695]">
+                          <span className="font-semibold text-[#FBF4ED]">ریتم: </span>
                           {sc.pacingNote}
                         </p>
-                        <p className="text-[#9BA3B4] bg-[#0F131A] rounded px-3 py-1.5">
-                          <span className="font-semibold text-[#E2E6EE]">شواهد: </span>
+                        <p className="text-[#AD9B8B] bg-[#17110E] rounded px-3 py-1.5">
+                          <span className="font-semibold text-[#EDE2D6]">شواهد: </span>
                           {sc.evidence}
                         </p>
                       </div>
@@ -863,7 +863,7 @@ export function AnalysisReportView({
       {showAudio && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-lg font-bold text-[#F1F3F6]">
+            <h3 className="flex items-center gap-2 text-lg font-bold text-[#FBF4ED]">
               <Volume2 className="h-5 w-5 text-[#D62839]" />
               <span>تحلیل تخصصی صدا و هماهنگی با تصویر</span>
             </h3>
@@ -871,37 +871,37 @@ export function AnalysisReportView({
           </div>
 
           {!r.audioAudit ? (
-            <div className="rounded-md border border-white/[0.08] bg-[#141820] p-5 text-xs leading-6 text-[#9BA3B4]">
+            <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-5 text-xs leading-6 text-[#AD9B8B]">
               تحلیل تخصصی صدا در این گزارش قبلی ذخیره نشده است. برای دریافت بررسی گفتار، موزیک، SFX و سکوت‌ها روی «بازبینی مجدد» بزنید.
             </div>
           ) : (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-6">
-                <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1">
-                  <span className="font-semibold text-[#F1F3F6]">وضوح گفتار</span>
-                  <p className="text-[#B8C0CF]">{r.audioAudit.speechClarity}</p>
+                <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1">
+                  <span className="font-semibold text-[#FBF4ED]">وضوح گفتار</span>
+                  <p className="text-[#C2B2A2]">{r.audioAudit.speechClarity}</p>
                 </div>
-                <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1">
-                  <span className="font-semibold text-[#F1F3F6]">بلندی صدا و کلیپینگ</span>
-                  <p className="text-[#B8C0CF]">{r.audioAudit.loudnessAndClipping}</p>
+                <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1">
+                  <span className="font-semibold text-[#FBF4ED]">بلندی صدا و کلیپینگ</span>
+                  <p className="text-[#C2B2A2]">{r.audioAudit.loudnessAndClipping}</p>
                 </div>
-                <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1">
-                  <span className="font-semibold text-[#F1F3F6]">نویز و ایرادهای شنیداری</span>
-                  <p className="text-[#B8C0CF]">{r.audioAudit.noiseAndIssues}</p>
+                <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1">
+                  <span className="font-semibold text-[#FBF4ED]">نویز و ایرادهای شنیداری</span>
+                  <p className="text-[#C2B2A2]">{r.audioAudit.noiseAndIssues}</p>
                 </div>
-                <div className="rounded-md border border-white/[0.08] bg-[#141820] p-3.5 space-y-1">
-                  <span className="font-semibold text-[#F1F3F6]">هماهنگی ضرب موسیقی با کات‌ها</span>
-                  <p className="text-[#B8C0CF]">{r.audioAudit.musicBeatSync}</p>
+                <div className="rounded-md border border-white/[0.08] bg-[#1A1310] p-3.5 space-y-1">
+                  <span className="font-semibold text-[#FBF4ED]">هماهنگی ضرب موسیقی با کات‌ها</span>
+                  <p className="text-[#C2B2A2]">{r.audioAudit.musicBeatSync}</p>
                 </div>
               </div>
 
-              <div className="rounded-md border border-[#D62839]/25 bg-[#D62839]/[0.06] p-4 text-xs leading-6 text-[#E2E6EE]">
+              <div className="rounded-md border border-[#D62839]/25 bg-[#D62839]/[0.06] p-4 text-xs leading-6 text-[#EDE2D6]">
                 <span className="font-semibold text-white">پیشنهاد میکس و بالانس صدا: </span>
                 {r.audioAudit.mixRecommendation}
               </div>
 
               {r.audioAudit.segments.length > 0 && (
-                <div className="rounded-lg border border-white/[0.08] bg-[#141820] divide-y divide-white/[0.06]">
+                <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] divide-y divide-white/[0.06]">
                   {r.audioAudit.segments.map((seg, i) => (
                     <div
                       key={i}
@@ -913,13 +913,13 @@ export function AnalysisReportView({
                           seconds={seg.startSeconds}
                           onSeek={onSeek}
                         />
-                        <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[#E2E6EE]">
+                        <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[#EDE2D6]">
                           {seg.elementType}
                         </span>
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-[#D8DDE6] leading-6">{seg.description}</p>
-                        <p className="text-[#9BA3B4]">{seg.syncNote}</p>
+                        <p className="text-[#E0D4C7] leading-6">{seg.description}</p>
+                        <p className="text-[#AD9B8B]">{seg.syncNote}</p>
                       </div>
                       <MetaBadge confidence={seg.confidence} />
                     </div>
@@ -928,8 +928,8 @@ export function AnalysisReportView({
               )}
 
               {r.audioAudit.suggestedSfxOrPauses.length > 0 && (
-                <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2.5">
-                  <h4 className="text-xs font-semibold text-[#F1F3F6]">
+                <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2.5">
+                  <h4 className="text-xs font-semibold text-[#FBF4ED]">
                     نقاط مناسب برای افزودن افکت صوتی یا مکث
                   </h4>
                   <div className="space-y-2">
@@ -940,7 +940,7 @@ export function AnalysisReportView({
                           seconds={item.seconds}
                           onSeek={onSeek}
                         />
-                        <p className="text-[#C6CCD8] leading-6">{item.suggestion}</p>
+                        <p className="text-[#CEC0B1] leading-6">{item.suggestion}</p>
                       </div>
                     ))}
                   </div>
@@ -955,14 +955,14 @@ export function AnalysisReportView({
       {showCategories && r.categories.length > 0 && (
         <section className="space-y-4">
           <div className="flex items-baseline justify-between gap-4">
-            <h3 className="text-lg font-bold text-[#F1F3F6]">تحلیل محورهای تخصصی</h3>
-            <span className="text-xs text-[#8C95A8] tabular-time">
+            <h3 className="text-lg font-bold text-[#FBF4ED]">تحلیل محورهای تخصصی</h3>
+            <span className="text-xs text-[#9D8B7B] tabular-time">
               {filteredCategories.length} از {r.categories.length} محور
             </span>
           </div>
 
           {filteredCategories.length === 0 ? (
-            <div className="rounded-md border border-white/[0.08] bg-[#141820] px-4 py-8 text-center text-sm text-[#9BA3B4]">
+            <div className="rounded-md border border-white/[0.08] bg-[#1A1310] px-4 py-8 text-center text-sm text-[#AD9B8B]">
               محوری با وضعیت «{assessmentFilter}» وجود ندارد.
             </div>
           ) : (
@@ -973,20 +973,20 @@ export function AnalysisReportView({
                   <details
                     key={cat.key || origIdx}
                     open={origIdx < 3 || assessmentFilter !== "all"}
-                    className="group rounded-lg border border-white/[0.08] bg-[#141820] overflow-hidden"
+                    className="group rounded-lg border border-white/[0.08] bg-[#1A1310] overflow-hidden"
                   >
                     <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 hover:bg-white/[0.02]">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-xs text-[#6B7487] tabular-time shrink-0">
+                        <span className="text-xs text-[#847364] tabular-time shrink-0">
                           {String(origIdx + 1).padStart(2, "0")}.
                         </span>
-                        <h4 className="text-sm font-semibold text-[#F1F3F6] truncate">
+                        <h4 className="text-sm font-semibold text-[#FBF4ED] truncate">
                           {cat.title}
                         </h4>
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
                         <AssessmentLabel value={cat.assessment} />
-                        <ChevronDown className="h-4 w-4 text-[#8C95A8] transition-transform group-open:rotate-180" />
+                        <ChevronDown className="h-4 w-4 text-[#9D8B7B] transition-transform group-open:rotate-180" />
                       </div>
                     </summary>
 
@@ -997,7 +997,7 @@ export function AnalysisReportView({
                           {cat.examples.map((ex, eIdx) => (
                             <div
                               key={`${cat.key}-ex-${eIdx}`}
-                              className="flex flex-col gap-1 rounded-md bg-[#0F131A] p-3 text-xs"
+                              className="flex flex-col gap-1 rounded-md bg-[#17110E] p-3 text-xs"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <TimestampButton
@@ -1007,7 +1007,7 @@ export function AnalysisReportView({
                                 />
                                 <MetaBadge basis={ex.basis} confidence={ex.confidence} />
                               </div>
-                              <p className="leading-6 text-[#B8C0CF]">{ex.observation}</p>
+                              <p className="leading-6 text-[#C2B2A2]">{ex.observation}</p>
                             </div>
                           ))}
                         </div>
@@ -1024,13 +1024,13 @@ export function AnalysisReportView({
       {/* Strengths & Weaknesses */}
       {showSW && (
         <section className="space-y-6">
-          <h3 className="text-lg font-bold text-[#F1F3F6]">نقاط قوت، ضعف و چک‌لیست اصلاح</h3>
+          <h3 className="text-lg font-bold text-[#FBF4ED]">نقاط قوت، ضعف و چک‌لیست اصلاح</h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-[#4ADE80]/25 pb-2">
                 <h4 className="text-sm font-semibold text-[#4ADE80]">نقاط قوت</h4>
-                <span className="text-xs text-[#8C95A8] tabular-time">
+                <span className="text-xs text-[#9D8B7B] tabular-time">
                   {r.strengths.length} مورد
                 </span>
               </div>
@@ -1038,7 +1038,7 @@ export function AnalysisReportView({
                 {r.strengths.map((item, idx) => (
                   <div key={`str-${idx}`} className="py-3.5 first:pt-1 space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
-                      <h5 className="text-sm font-semibold text-[#F1F3F6] leading-6">
+                      <h5 className="text-sm font-semibold text-[#FBF4ED] leading-6">
                         {item.title}
                       </h5>
                       <TimestampButton
@@ -1047,7 +1047,7 @@ export function AnalysisReportView({
                         onSeek={onSeek}
                       />
                     </div>
-                    <p className="text-xs leading-6 text-[#B8C0CF]">{item.detail}</p>
+                    <p className="text-xs leading-6 text-[#C2B2A2]">{item.detail}</p>
                   </div>
                 ))}
               </div>
@@ -1056,7 +1056,7 @@ export function AnalysisReportView({
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-[#F87171]/25 pb-2">
                 <h4 className="text-sm font-semibold text-[#F87171]">نقاط ضعف و اصلاح</h4>
-                <span className="text-xs text-[#8C95A8] tabular-time">
+                <span className="text-xs text-[#9D8B7B] tabular-time">
                   {r.weaknesses.length} مورد
                 </span>
               </div>
@@ -1082,7 +1082,7 @@ export function AnalysisReportView({
                             />
                           )}
                           <h5
-                            className={`text-sm font-semibold text-[#F1F3F6] leading-6 ${
+                            className={`text-sm font-semibold text-[#FBF4ED] leading-6 ${
                               checked ? "line-through" : ""
                             }`}
                           >
@@ -1102,10 +1102,10 @@ export function AnalysisReportView({
                           />
                         </div>
                       </div>
-                      <p className="text-xs leading-6 text-[#B8C0CF]">{item.detail}</p>
+                      <p className="text-xs leading-6 text-[#C2B2A2]">{item.detail}</p>
                       {item.suggestion && (
-                        <p className="text-xs leading-6 text-[#D8DDE6] bg-[#161A22] rounded px-3 py-2">
-                          <span className="font-semibold text-[#F1F3F6]">پیشنهاد: </span>
+                        <p className="text-xs leading-6 text-[#E0D4C7] bg-[#161A22] rounded px-3 py-2">
+                          <span className="font-semibold text-[#FBF4ED]">پیشنهاد: </span>
                           {item.suggestion}
                         </p>
                       )}
@@ -1118,7 +1118,7 @@ export function AnalysisReportView({
 
           {r.actionPlan.length > 0 && (
             <div className="border-t border-white/[0.08] pt-5 space-y-3">
-              <h4 className="text-base font-semibold text-[#F1F3F6]">
+              <h4 className="text-base font-semibold text-[#FBF4ED]">
                 برنامه عملی برای ویدیوی بعدی
               </h4>
               <div className="divide-y divide-white/[0.06]">
@@ -1146,10 +1146,10 @@ export function AnalysisReportView({
                         </span>
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
-                        <p className={`font-semibold text-[#F1F3F6] ${checked ? "line-through" : ""}`}>
+                        <p className={`font-semibold text-[#FBF4ED] ${checked ? "line-through" : ""}`}>
                           {step.title}
                         </p>
-                        <p className="text-xs text-[#AAB3C4] leading-6">{step.detail}</p>
+                        <p className="text-xs text-[#B8A695] leading-6">{step.detail}</p>
                       </div>
                     </label>
                   );
@@ -1164,8 +1164,8 @@ export function AnalysisReportView({
       {showTimeline && r.timeline.length > 0 && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-lg font-bold text-[#F1F3F6]">تایم‌لاین لحظات کلیدی</h3>
-            <span className="text-xs text-[#8C95A8]">برای پرش روی تایم‌کد بزنید</span>
+            <h3 className="text-lg font-bold text-[#FBF4ED]">تایم‌لاین لحظات کلیدی</h3>
+            <span className="text-xs text-[#9D8B7B]">برای پرش روی تایم‌کد بزنید</span>
           </div>
 
           <div className="divide-y divide-white/[0.06] border-y border-white/[0.08]">
@@ -1181,12 +1181,12 @@ export function AnalysisReportView({
                 />
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[#F1F3F6]">{beat.title}</span>
+                    <span className="font-semibold text-[#FBF4ED]">{beat.title}</span>
                     {beat.phase && (
-                      <span className="text-xs text-[#8C95A8]">· {beat.phase}</span>
+                      <span className="text-xs text-[#9D8B7B]">· {beat.phase}</span>
                     )}
                   </div>
-                  <p className="text-xs text-[#AAB3C4] leading-6">{beat.note}</p>
+                  <p className="text-xs text-[#B8A695] leading-6">{beat.note}</p>
                 </div>
               </div>
             ))}
@@ -1199,19 +1199,19 @@ export function AnalysisReportView({
         <section className="space-y-4 border-t border-white/[0.08] pt-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <h3 className="flex items-center gap-2 text-lg font-bold text-[#F1F3F6]">
+              <h3 className="flex items-center gap-2 text-lg font-bold text-[#FBF4ED]">
                 <Clapperboard className="h-5 w-5 text-[#D62839]" />
                 <span>نقشه اجرایی تدوین</span>
               </h3>
-              <p className="text-xs text-[#9BA3B4]">
+              <p className="text-xs text-[#AD9B8B]">
                 تبدیل شواهد تحلیل به دستورالعمل دقیق صحنه‌به‌صحنه برای تدوینگر یا ابزار تولید ویدیو
               </p>
             </div>
           </div>
 
           {onGenerateBlueprint && (
-            <div className="no-print rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-3">
-              <label className="block text-xs font-medium text-[#E2E6EE]">
+            <div className="no-print rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-3">
+              <label className="block text-xs font-medium text-[#EDE2D6]">
                 هدف نسخه جدید (اختیاری):
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
@@ -1220,7 +1220,7 @@ export function AnalysisReportView({
                   value={blueprintGoal}
                   onChange={(e) => setBlueprintGoal(e.target.value)}
                   placeholder="مثلاً: ریتم سریع‌تر برای یوتیوب شورتس یا افزایش ریتنشن دقیقه اول..."
-                  className="flex-1 min-w-0 rounded-md border border-white/[0.12] bg-[#0B0D11] px-3 py-2 text-xs text-[#F1F3F6] placeholder-[#5A6376] focus:border-[#D62839] focus:outline-none"
+                  className="flex-1 min-w-0 rounded-md border border-white/[0.12] bg-[#0E0B0A] px-3 py-2 text-xs text-[#FBF4ED] placeholder-[#736254] focus:border-[#D62839] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -1252,11 +1252,11 @@ export function AnalysisReportView({
 
           {blueprint && (
             <div className="space-y-4">
-              <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2 text-xs leading-6">
-                <h4 className="text-sm font-bold text-[#F1F3F6]">{blueprint.title}</h4>
-                <p className="text-[#D8DDE6]">{blueprint.overallDirection}</p>
-                <p className="text-[#9BA3B4]">
-                  <span className="font-semibold text-[#E2E6EE]">پروفایل موسیقی و ریتم: </span>
+              <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2 text-xs leading-6">
+                <h4 className="text-sm font-bold text-[#FBF4ED]">{blueprint.title}</h4>
+                <p className="text-[#E0D4C7]">{blueprint.overallDirection}</p>
+                <p className="text-[#AD9B8B]">
+                  <span className="font-semibold text-[#EDE2D6]">پروفایل موسیقی و ریتم: </span>
                   {blueprint.musicProfile}
                 </p>
               </div>
@@ -1266,35 +1266,35 @@ export function AnalysisReportView({
                   <details
                     key={sc.order}
                     open={sc.order <= 2}
-                    className="group rounded-lg border border-white/[0.08] bg-[#141820] overflow-hidden"
+                    className="group rounded-lg border border-white/[0.08] bg-[#1A1310] overflow-hidden"
                   >
                     <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-white/[0.02]">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="font-bold text-[#D62839] tabular-time">
                           صحنه {sc.order}
                         </span>
-                        <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[#E2E6EE] tabular-time">
+                        <span className="rounded bg-white/[0.06] px-2 py-0.5 font-mono text-[#EDE2D6] tabular-time">
                           {sc.timeRange}
                         </span>
-                        <span className="font-semibold text-[#F1F3F6]">{sc.purpose}</span>
+                        <span className="font-semibold text-[#FBF4ED]">{sc.purpose}</span>
                       </div>
                       <span className={`text-[11px] font-semibold shrink-0 ${priorityTextColor(sc.priority)}`}>
                         {sc.priority}
                       </span>
                     </summary>
                     <div className="border-t border-white/[0.06] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-6">
-                      <p className="text-[#C6CCD8]"><strong className="text-white">کات و قاب:</strong> {sc.cutsAndFraming}</p>
-                      <p className="text-[#C6CCD8]"><strong className="text-white">زوم و ترنزیشن:</strong> {sc.zoomsAndTransitions}</p>
-                      <p className="text-[#C6CCD8]"><strong className="text-white">متن و زیرنویس:</strong> {sc.textAndGraphics}</p>
-                      <p className="text-[#C6CCD8]"><strong className="text-white">B-Roll / میم:</strong> {sc.brollAndMemes}</p>
-                      <p className="text-[#C6CCD8]"><strong className="text-white">SFX و صدا:</strong> {sc.sfxAndAudio}</p>
-                      <p className="text-[#C6CCD8]"><strong className="text-white">موسیقی و ریتم:</strong> {sc.musicAndPacing}</p>
-                      <p className="sm:col-span-2 rounded bg-[#0F131A] p-3 text-[#E2E6EE]">
+                      <p className="text-[#CEC0B1]"><strong className="text-white">کات و قاب:</strong> {sc.cutsAndFraming}</p>
+                      <p className="text-[#CEC0B1]"><strong className="text-white">زوم و ترنزیشن:</strong> {sc.zoomsAndTransitions}</p>
+                      <p className="text-[#CEC0B1]"><strong className="text-white">متن و زیرنویس:</strong> {sc.textAndGraphics}</p>
+                      <p className="text-[#CEC0B1]"><strong className="text-white">B-Roll / میم:</strong> {sc.brollAndMemes}</p>
+                      <p className="text-[#CEC0B1]"><strong className="text-white">SFX و صدا:</strong> {sc.sfxAndAudio}</p>
+                      <p className="text-[#CEC0B1]"><strong className="text-white">موسیقی و ریتم:</strong> {sc.musicAndPacing}</p>
+                      <p className="sm:col-span-2 rounded bg-[#17110E] p-3 text-[#EDE2D6]">
                         <strong>دستور اجرا:</strong> {sc.instruction}
                         <br />
                         <strong className="text-[#4ADE80]">نتیجه مورد انتظار:</strong> {sc.expectedResult}
                         <br />
-                        <span className="text-[#9BA3B4]">وابستگی: {sc.dependsOn}</span>
+                        <span className="text-[#AD9B8B]">وابستگی: {sc.dependsOn}</span>
                       </p>
                     </div>
                   </details>
@@ -1302,9 +1302,9 @@ export function AnalysisReportView({
               </div>
 
               {blueprint.executionOrder.length > 0 && (
-                <div className="rounded-lg border border-white/[0.08] bg-[#141820] p-4 space-y-2 text-xs">
-                  <h4 className="font-semibold text-[#F1F3F6]">ترتیب پیشنهادی اجرای مراحل</h4>
-                  <ol className="list-decimal list-inside space-y-1.5 text-[#C6CCD8] leading-6">
+                <div className="rounded-lg border border-white/[0.08] bg-[#1A1310] p-4 space-y-2 text-xs">
+                  <h4 className="font-semibold text-[#FBF4ED]">ترتیب پیشنهادی اجرای مراحل</h4>
+                  <ol className="list-decimal list-inside space-y-1.5 text-[#CEC0B1] leading-6">
                     {blueprint.executionOrder.map((step, i) => (
                       <li key={i}>{step}</li>
                     ))}

@@ -6,12 +6,41 @@ import './index.css';
 
 // Automatically recover once if a cached index.html references an old deploy's JS chunk
 if (typeof window !== 'undefined') {
+  const recoverFromStaleChunk = () => {
+    try {
+      const key = 'tadvingar_chunk_reload';
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, '1');
+    } catch {
+      return;
+    }
+    const clearAndReload = async () => {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {
+        // ignore cleanup failures
+      }
+      window.location.reload();
+    };
+    void clearAndReload();
+  };
+
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault();
-    const key = 'tadvingar_chunk_reload';
-    if (!sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, '1');
-      window.location.reload();
+    recoverFromStaleChunk();
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    const msg = String((event.reason && (event.reason.message || event.reason)) || '');
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|ChunkLoadError/i.test(msg)) {
+      recoverFromStaleChunk();
     }
   });
 }

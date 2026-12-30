@@ -51,17 +51,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div
         dir="rtl"
-        className="min-h-screen bg-[#0B0D11] text-slate-100 flex items-center justify-center p-6"
+        className="min-h-screen bg-[#0E0B0A] text-[#FBF4ED] flex items-center justify-center p-6"
       >
-        <div className="w-full max-w-md rounded-2xl bg-[#131720] border border-amber-500/35 p-6 space-y-4 text-center shadow-2xl">
+        <div className="w-full max-w-md rounded-2xl bg-[#19120F] border border-amber-400/35 p-6 space-y-4 text-center shadow-2xl">
           <h1 className="text-lg font-bold text-amber-400">
             خطا در اجرای تدوینگر
           </h1>
-          <p className="text-xs text-slate-300 leading-6">
+          <p className="text-xs text-amber-100/75 leading-6">
             یک مشکل موقت یا حافظه کش قدیمی مانع باز شدن برنامه شد. دکمه پایین را بزن تا بدون از دست رفتن ویدیوهای اصلی، کش پاک و برنامه دوباره باز شود.
           </p>
           {this.state.message && (
-            <p className="text-[11px] font-mono text-red-300/90 bg-black/40 border border-white/10 rounded-lg px-3 py-2 break-words" dir="ltr">
+            <p className="text-[11px] font-mono text-rose-300/90 bg-black/40 border border-amber-200/12 rounded-lg px-3 py-2 break-words" dir="ltr">
               {this.state.message}
             </p>
           )}
@@ -69,14 +69,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             <button
               type="button"
               onClick={this.handleReload}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-[#0B0D11] cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-l from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-[#140D08] cursor-pointer"
             >
               تلاش دوباره
             </button>
             <button
               type="button"
               onClick={() => void this.handleClearCacheAndReload()}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 text-slate-100 cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-100/10 hover:bg-amber-100/18 text-[#FBF4ED] cursor-pointer"
             >
               پاک‌کردن کش و بازگشایی
             </button>

@@ -161,6 +161,14 @@
   :root {
     color-scheme: dark;
     font-family: "Vazirmatn", system-ui, -apple-system, sans-serif;
+    --studio-bg: #0E0B0A;
+    --studio-surface: #171210;
+    --studio-surface-elevated: #211915;
+    --studio-border: rgba(255, 224, 194, 0.09);
+    --studio-accent: #F59E0B;
+    --studio-accent-warm: #EA580C;
+    --studio-text: #FBF4ED;
+    --studio-text-muted: #B8A79B;
   }
 
   * {
@@ -173,8 +181,8 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0B0D11;
-    color: #F1F5F9;
+    background-color: #0E0B0A;
+    color: #FBF4ED;
     overflow: hidden;
   }
 
@@ -185,20 +193,41 @@
     unicode-bidi: isolate;
   }
 
-  /* Custom subtle dark scrollbars for NLE panels */
+  /* Custom warm high-visibility scrollbars for NLE panels */
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: rgba(20, 14, 12, 0.55);
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(148, 163, 184, 0.22);
+    background: rgba(245, 178, 108, 0.32);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(148, 163, 184, 0.4);
+    background: rgba(245, 158, 11, 0.55);
+  }
+
+  .timeline-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 10px;
+  }
+  .timeline-scroll::-webkit-scrollbar-track {
+    background: #140F0D;
+    border-top: 1px solid rgba(255, 224, 194, 0.08);
+  }
+  .timeline-scroll::-webkit-scrollbar-thumb {
+    background: rgba(245, 158, 11, 0.45);
+    border-radius: 9999px;
+    border: 2px solid #140F0D;
+  }
+  .timeline-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(251, 191, 36, 0.72);
+  }
+  .timeline-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(245, 158, 11, 0.52) #140F0D;
   }
 }
 
@@ -206,10 +235,10 @@
 .deleted-segment-pattern {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(239, 68, 68, 0.16),
-    rgba(239, 68, 68, 0.16) 6px,
-    rgba(15, 23, 42, 0.72) 6px,
-    rgba(15, 23, 42, 0.72) 12px
+    rgba(239, 68, 68, 0.18),
+    rgba(239, 68, 68, 0.18) 6px,
+    rgba(28, 18, 16, 0.8) 6px,
+    rgba(28, 18, 16, 0.8) 12px
   );
 }
 
@@ -219,30 +248,31 @@ input[type="range"].studio-slider {
   appearance: none;
   height: 4px;
   border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(255, 220, 186, 0.22);
   outline: none;
 }
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 9999px;
   background: #F59E0B;
   cursor: pointer;
-  border: 2px solid #0B0D11;
+  border: 2px solid #120D0B;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.35);
   transition: transform 140ms ease;
 }
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
   transform: scale(1.18);
 }
 input[type="range"].studio-slider::-moz-range-thumb {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 9999px;
   background: #F59E0B;
   cursor: pointer;
-  border: 2px solid #0B0D11;
+  border: 2px solid #120D0B;
 }
 
 /* GIF-style meme preview animations */

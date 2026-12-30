@@ -82,9 +82,9 @@ export function ReportsHubView({
   if (items.length === 0 && comparisons.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center space-y-4">
-        <FileBarChart2 className="h-10 w-10 text-[#4B5364]" />
-        <h2 className="text-lg font-semibold text-[#F1F3F6]">مرکز گزارش‌ها هنوز خالی است</h2>
-        <p className="max-w-md text-sm leading-7 text-[#9BA3B4]">
+        <FileBarChart2 className="h-10 w-10 text-[#615145]" />
+        <h2 className="text-lg font-semibold text-[#FBF4ED]">مرکز گزارش‌ها هنوز خالی است</h2>
+        <p className="max-w-md text-sm leading-7 text-[#AD9B8B]">
           پس از اولین تحلیل، تمامی گزارش‌های کامل، نقشه‌های تدوین، بسته‌های پرامپت، گزارش‌های مقایسه‌ای و فهرست اصلاحات اولویت‌بندی‌شده در این صفحه قابل دانلود هستند.
         </p>
         <button
@@ -101,11 +101,11 @@ export function ReportsHubView({
   return (
     <div className="space-y-8">
       <div className="border-b border-white/[0.08] pb-5 space-y-1.5">
-        <h2 className="flex items-center gap-2 text-xl font-bold text-[#F1F3F6]">
+        <h2 className="flex items-center gap-2 text-xl font-bold text-[#FBF4ED]">
           <FileBarChart2 className="h-5 w-5 text-[#D62839]" />
           <span>مرکز گزارش‌ها و خروجی‌ها</span>
         </h2>
-        <p className="text-sm text-[#9BA3B4]">
+        <p className="text-sm text-[#AD9B8B]">
           دسترسی متمرکز به PDF، JSON، Markdown، فهرست اصلاحات زمان‌بندی‌شده، نقشه‌های تدوین و مقایسه‌های ذخیره‌شده
         </p>
       </div>
@@ -113,10 +113,10 @@ export function ReportsHubView({
       {/* Analysis Reports */}
       {items.length > 0 && (
         <section className="space-y-3">
-          <h3 className="text-base font-bold text-[#F1F3F6]">
+          <h3 className="text-base font-bold text-[#FBF4ED]">
             گزارش‌های تحلیل ویدیو ({items.length})
           </h3>
-          <div className="divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#141820]">
+          <div className="divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#1A1310]">
             {items.map((item) => {
               const score =
                 item.report.kind === "structured"
@@ -132,11 +132,11 @@ export function ReportsHubView({
                     <button
                       type="button"
                       onClick={() => onOpenReport(item)}
-                      className="text-right text-sm font-semibold text-[#F1F3F6] hover:text-[#FCA5A5] truncate block max-w-full cursor-pointer"
+                      className="text-right text-sm font-semibold text-[#FBF4ED] hover:text-[#FCA5A5] truncate block max-w-full cursor-pointer"
                     >
                       {item.metadata.title}
                     </button>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#8C95A8]">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9D8B7B]">
                       <span>{ANALYSIS_MODE_META[item.mode].shortLabel}</span>
                       {projName && <span>· پروژه: {projName}</span>}
                       {score !== null && <span className="tabular-time">· امتیاز: {score}/100</span>}
@@ -162,7 +162,7 @@ export function ReportsHubView({
                           "text/markdown;charset=utf-8"
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
                     >
                       <FileText className="h-3 w-3" />
                       <span>MD</span>
@@ -176,7 +176,7 @@ export function ReportsHubView({
                           "application/json;charset=utf-8"
                         )
                       }
-                      className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
                     >
                       <Code2 className="h-3 w-3" />
                       <span>JSON</span>
@@ -192,7 +192,7 @@ export function ReportsHubView({
                               "text/plain;charset=utf-8"
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
                         >
                           <ListChecks className="h-3 w-3" />
                           <span>اصلاحات</span>
@@ -218,21 +218,21 @@ export function ReportsHubView({
       {/* Saved Comparisons */}
       {comparisons.length > 0 && (
         <section className="space-y-3">
-          <h3 className="flex items-center gap-2 text-base font-bold text-[#F1F3F6]">
+          <h3 className="flex items-center gap-2 text-base font-bold text-[#FBF4ED]">
             <ArrowLeftRight className="h-4 w-4 text-[#D62839]" />
             <span>گزارش‌های مقایسه‌ای ذخیره‌شده ({comparisons.length})</span>
           </h3>
-          <div className="divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#141820]">
+          <div className="divide-y divide-white/[0.08] rounded-lg border border-white/[0.08] bg-[#1A1310]">
             {comparisons.map((cmp) => (
               <div
                 key={cmp.generatedAt}
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4"
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-sm font-semibold text-[#F1F3F6] truncate">
+                  <p className="text-sm font-semibold text-[#FBF4ED] truncate">
                     {cmp.videoTitles.join(" • ")}
                   </p>
-                  <p className="text-xs text-[#9BA3B4] line-clamp-1">
+                  <p className="text-xs text-[#AD9B8B] line-clamp-1">
                     {cmp.executiveSummary}
                   </p>
                 </div>
@@ -246,7 +246,7 @@ export function ReportsHubView({
                         "text/markdown;charset=utf-8"
                       )
                     }
-                    className="rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                    className="rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
                   >
                     دانلود MD
                   </button>
@@ -259,7 +259,7 @@ export function ReportsHubView({
                         "application/json;charset=utf-8"
                       )
                     }
-                    className="rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#E2E6EE] hover:bg-white/[0.06] cursor-pointer"
+                    className="rounded border border-white/[0.1] px-2.5 py-1 text-xs text-[#EDE2D6] hover:bg-white/[0.06] cursor-pointer"
                   >
                     JSON
                   </button>
@@ -281,10 +281,10 @@ export function ReportsHubView({
       {/* Prioritized Open Issues Across Reports */}
       {urgentIssues.length > 0 && (
         <section className="space-y-3">
-          <h3 className="text-base font-bold text-[#F1F3F6]">
+          <h3 className="text-base font-bold text-[#FBF4ED]">
             فهرست مشکلات اولویت‌بندی‌شده انجام‌نشده
           </h3>
-          <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#141820]">
+          <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.08] bg-[#1A1310]">
             {urgentIssues.slice(0, 15).map((issue, idx) => {
               const target = items.find((i) => i.id === issue.analysisId);
               return (
@@ -295,11 +295,11 @@ export function ReportsHubView({
                   className="flex w-full items-center justify-between gap-3 px-4 py-3 text-right text-xs hover:bg-white/[0.02] cursor-pointer"
                 >
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="font-semibold text-[#F1F3F6] truncate">{issue.title}</p>
-                    <p className="text-[#8C95A8] truncate">{issue.videoTitle}</p>
+                    <p className="font-semibold text-[#FBF4ED] truncate">{issue.title}</p>
+                    <p className="text-[#9D8B7B] truncate">{issue.videoTitle}</p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono text-[#9BA3B4] tabular-time">
+                    <span className="font-mono text-[#AD9B8B] tabular-time">
                       {issue.timestamp}
                     </span>
                     <span
