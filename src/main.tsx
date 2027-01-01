@@ -43,6 +43,21 @@ if (typeof window !== 'undefined') {
       recoverFromStaleChunk();
     }
   });
+
+  window.addEventListener(
+    'error',
+    (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+        const src =
+          (target as HTMLScriptElement).src || (target as HTMLLinkElement).href || '';
+        if (src.includes('/assets/') && !src.includes('aistudio')) {
+          recoverFromStaleChunk();
+        }
+      }
+    },
+    true
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

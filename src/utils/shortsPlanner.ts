@@ -1,10 +1,13 @@
 import type {
   EditorState,
   MemeEvent,
+  OverlayAnimationId,
   SfxEvent,
   ShortsCandidate,
   ShortsStyleId,
   TextOverlay,
+  TransitionClip,
+  TransitionId,
   VideoSegment,
 } from "../types/editor";
 import { createSpeedRampFromPreset } from "./speedRamp";
@@ -73,30 +76,43 @@ export function normalizeShortsCandidate(
 
   const captions = Array.isArray(raw.captions)
     ? raw.captions
-        .slice(0, 10)
+        .slice(0, 12)
         .map((cap) => ({
           timeOffset: clamp(Number(cap.timeOffset) || 0, 0, Math.max(0, totalDur - 0.5)),
           duration: clamp(Number(cap.duration) || 2.2, 0.6, 8),
           text: String(cap.text || "").trim().slice(0, 90),
           style: cap.style || "bold_pop",
+          customColor:
+            typeof cap.customColor === "string" && /^#[0-9a-fA-F]{6}$/.test(cap.customColor.trim())
+              ? cap.customColor.trim()
+              : undefined,
+          fontFamily:
+            typeof cap.fontFamily === "string" && cap.fontFamily.trim()
+              ? cap.fontFamily.trim().slice(0, 60)
+              : undefined,
+          scale: Number.isFinite(Number(cap.scale))
+            ? Number(clamp(Number(cap.scale), 0.7, 1.8).toFixed(2))
+            : undefined,
+          animIn: cap.animIn,
+          animOut: cap.animOut,
         }))
         .filter((c) => c.text.length > 0)
     : [];
 
   const memes = Array.isArray(raw.memes)
     ? raw.memes
-        .slice(0, 5)
+        .slice(0, 8)
         .map((m) => ({
           timeOffset: clamp(Number(m.timeOffset) || 0, 0, Math.max(0, totalDur - 0.5)),
           duration: clamp(Number(m.duration) || 1.6, 0.5, 5),
-          memeId: m.memeId || "shocked_cat",
+          memeId: m.memeId || "sh_fa_stop",
           caption: String(m.caption || "").trim().slice(0, 60),
         }))
     : [];
 
   const sfx = Array.isArray(raw.sfx)
     ? raw.sfx
-        .slice(0, 6)
+        .slice(0, 10)
         .map((s) => ({
           timeOffset: clamp(Number(s.timeOffset) || 0, 0, Math.max(0, totalDur - 0.2)),
           sfxId: s.sfxId || "pop",
@@ -104,6 +120,16 @@ export function normalizeShortsCandidate(
           volume: clamp(Number(s.volume) || 0.75, 0.1, 1.2),
         }))
     : [];
+
+  const transitions = Array.isArray(raw.transitions)
+    ? raw.transitions
+        .slice(0, 8)
+        .map((tr) => ({
+          timeOffset: clamp(Number(tr.timeOffset) || 0, 0, Math.max(0, totalDur - 0.25)),
+          transition: (tr.transition || "zoom_punch") as TransitionId,
+          label: typeof tr.label === "string" ? tr.label.slice(0, 40) : undefined,
+        }))
+    : undefined;
 
   return {
     id: raw.id && /^[a-zA-Z0-9_-]+$/.test(raw.id) ? raw.id : `short_${index + 1}_${Math.round(start)}`,
@@ -123,6 +149,7 @@ export function normalizeShortsCandidate(
     captions,
     memes,
     sfx,
+    ...(transitions && transitions.length > 0 ? { transitions } : {}),
   };
 }
 
@@ -217,10 +244,12 @@ export function buildEditorStateFromShort(
       text: cap.text,
       style: cap.style || "subtitle",
       x: 0.5,
-      y: 0.78,
-      scale: 1.0,
-      animIn: "slide_up",
-      animOut: "fade",
+      y: idx % 2 === 0 ? 0.78 : 0.24,
+      scale: cap.scale ?? 1.04,
+      customColor: cap.customColor,
+      fontFamily: cap.fontFamily,
+      animIn: (cap.animIn || "elastic_pop") as OverlayAnimationId,
+      animOut: (cap.animOut || "fade") as OverlayAnimationId,
     });
   });
 
@@ -244,6 +273,15 @@ export function buildEditorStateFromShort(
     label: s.label,
   }));
 
+  const transitionClips: TransitionClip[] = (candidate.transitions || []).map((tr, idx) => ({
+    id: `sh_tr_${candidate.id}_${idx + 1}`,
+    trackId: "track_transition",
+    transition: tr.transition,
+    label: tr.label || tr.transition,
+    start: Number(tr.timeOffset.toFixed(2)),
+    end: Number(Math.min(candidate.targetDuration, tr.timeOffset + 0.45).toFixed(2)),
+  }));
+
   return {
     segments,
     textOverlays,
@@ -254,7 +292,7 @@ export function buildEditorStateFromShort(
     videoOverlayClips: [],
     animatedOverlays: [],
     fxClips: [],
-    transitionClips: [],
+    transitionClips,
     aevfxClips: [],
   };
 }

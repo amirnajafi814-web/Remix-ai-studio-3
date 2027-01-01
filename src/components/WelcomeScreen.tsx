@@ -1,17 +1,20 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Check,
   ChevronLeft,
+  Clapperboard,
   Cloud,
   Film,
   Flame,
   FolderArchive,
+  Globe,
   FolderOpen,
   FolderPlus,
   Gamepad2,
   Gauge,
   HardDrive,
+  HelpCircle,
   Image as ImageIcon,
   Layers,
   Mic,
@@ -32,10 +35,13 @@ import {
   UserCheck,
   Video,
   Wand2,
+  WifiOff,
   X,
 } from "lucide-react";
+import { APP_LATEST_UPDATES, GUIDE_QUICK_TIPS } from "../data/appGuideData";
+import type { AppThemeId } from "../data/appThemes";
 import type { AppUser } from "../hooks/useAuth";
-import type { AspectRatio, ProjectRecord } from "../types/editor";
+import type { AspectRatio, ChannelModeId, ProjectRecord } from "../types/editor";
 import { formatBytes } from "../utils/exportPlanner";
 import { computeVaultTotalBytes } from "../utils/mediaVault";
 import {
@@ -50,7 +56,9 @@ import {
 import type { StorageEstimateInfo } from "../utils/projectStorage";
 import { formatCompactClock } from "../utils/time";
 import type { SidebarTab, ToolSubTab } from "./LibrarySidebar";
+import { PreUploadModal, type PreUploadChoice } from "./PreUploadModal";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { ThemePickerButton } from "./ThemePickerButton";
 
 export type HomeTab = "edit" | "projects" | "vault" | "trash";
 
@@ -64,12 +72,32 @@ interface WelcomeScreenProps {
   proxyDiskBytes: number;
   importingVault?: boolean;
   initialTab?: HomeTab;
+  offlineMode?: boolean;
+  onSwitchMode?: (mode: "online" | "offline") => void;
   onStartEditing: (dontShowAgain: boolean) => void;
   onOpenEditorTool?: (tab: "segments" | SidebarTab, subTool?: ToolSubTab) => void;
   onOpenTadvinBin?: (tab?: "analyze" | "dissect" | "prompts") => void;
+  onOpenGuide?: () => void;
+  hasGuideUpdate?: boolean;
+  appThemeId?: AppThemeId;
+  onChangeAppTheme?: (id: AppThemeId) => void;
+  onOpenStylePicker?: () => void;
   onSignIn: () => void;
-  onCreateProject: (opts: { name: string; aspectRatio: AspectRatio; isDemoMode?: boolean }) => void;
-  onCreateProjectWithFiles: (files: File[], aspectRatio?: AspectRatio) => void;
+  onCreateProject: (opts: {
+    name: string;
+    aspectRatio: AspectRatio;
+    isDemoMode?: boolean;
+    channelMode?: ChannelModeId;
+  }) => void;
+  onCreateProjectWithFiles: (
+    files: File[],
+    aspectRatio?: AspectRatio,
+    opts?: {
+      channelMode?: ChannelModeId;
+      targetMinutes?: number;
+      hasFacecam?: boolean;
+    }
+  ) => void;
   onOpenProject: (projectId: string) => void;
   onRenameProject: (projectId: string, newName: string) => void;
   onMoveProjectToTrash: (projectId: string) => void;
@@ -160,9 +188,16 @@ export function WelcomeScreen({
   proxyDiskBytes,
   importingVault = false,
   initialTab = "edit",
+  offlineMode = false,
+  onSwitchMode,
   onStartEditing,
   onOpenEditorTool,
   onOpenTadvinBin,
+  onOpenGuide,
+  hasGuideUpdate = false,
+  appThemeId = "amber_espresso",
+  onChangeAppTheme,
+  onOpenStylePicker,
   onSignIn,
   onCreateProject,
   onCreateProjectWithFiles,
@@ -188,9 +223,20 @@ export function WelcomeScreen({
   const [showNewForm, setShowNewForm] = useState(false);
   const [newProjName, setNewProjName] = useState("");
   const [newProjRatio, setNewProjRatio] = useState<AspectRatio>("16:9");
+  const [preUploadOpen, setPreUploadOpen] = useState(false);
 
+  const pendingUploadChoiceRef = useRef<PreUploadChoice | null>(null);
   const multiCreateInputRef = useRef<HTMLInputElement>(null);
   const vaultUploadInputRef = useRef<HTMLInputElement>(null);
+  const globalSearchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (searchOpen) {
+      window.requestAnimationFrame(() => {
+        globalSearchInputRef.current?.focus();
+      });
+    }
+  }, [searchOpen]);
 
   const { active: activeProjects, trashed: trashedProjects } = useMemo(
     () => partitionProjectsByTrash(projects),
@@ -242,10 +288,26 @@ export function WelcomeScreen({
 
   const studioTools = [
     {
+      id: "motion",
+      label: "موشن‌گرافیک",
+      icon: Clapperboard,
+      tint: "text-amber-300",
+      badge: "AI",
+      onClick: () => handleOpenTool("motion"),
+    },
+    {
+      id: "shorts",
+      label: "شورتز ساز AI",
+      icon: Smartphone,
+      tint: "text-orange-300",
+      badge: "۹:۱۶",
+      onClick: () => handleOpenTool("shorts"),
+    },
+    {
       id: "autocut",
       label: "برش هوشمند",
       icon: Scissors,
-      tint: "text-amber-300",
+      tint: "text-amber-200",
       badge: "AI",
       onClick: () => handleOpenTool("ai"),
     },
@@ -261,16 +323,6 @@ export function WelcomeScreen({
           },
         ]
       : []),
-    {
-      id: "shorts",
-      label: "شورتز ۹:۱۶",
-      icon: Smartphone,
-      tint: "text-orange-300",
-      onClick: () => {
-        setNewProjRatio("9:16");
-        setShowNewForm(true);
-      },
-    },
     {
       id: "long",
       label: "ویدیوی ۱۶:۹",
@@ -328,17 +380,166 @@ export function WelcomeScreen({
       label: "انتخاب چند فایل",
       icon: Upload,
       tint: "text-emerald-300",
-      onClick: () => multiCreateInputRef.current?.click(),
+      onClick: () => setPreUploadOpen(true),
     },
-    {
-      id: "vault",
-      label: "خزانه بک‌آپ",
-      icon: FolderArchive,
-      tint: "text-amber-400",
-      count: vaultItems.length > 0 ? vaultItems.length : undefined,
-      onClick: () => setActiveTab("vault"),
-    },
+    ...(onOpenStylePicker
+      ? [
+          {
+            id: "style",
+            label: "انتخاب سبک",
+            icon: Sparkles,
+            tint: "text-amber-300",
+            badge: "جدید",
+            onClick: onOpenStylePicker,
+          },
+        ]
+      : []),
+    ...(onOpenGuide
+      ? [
+          {
+            id: "guide",
+            label: "راهنما و میانبر",
+            icon: HelpCircle,
+            tint: "text-sky-300",
+            onClick: onOpenGuide,
+          },
+        ]
+      : []),
   ];
+
+  // Unified live search across tools, templates, guide tips, projects, and vault media
+  const unifiedSearchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results: Array<{
+      id: string;
+      kind: "ابزار" | "قالب" | "پروژه" | "خزانه" | "راهنما";
+      title: string;
+      subtitle: string;
+      onSelect: () => void;
+    }> = [];
+
+    for (const tool of studioTools) {
+      if (tool.label.toLowerCase().includes(q) || tool.id.toLowerCase().includes(q)) {
+        results.push({
+          id: `tool-${tool.id}`,
+          kind: "ابزار",
+          title: tool.label,
+          subtitle: "ورود مستقیم به ابزار استودیو",
+          onSelect: () => {
+            setSearchOpen(false);
+            setSearchQuery("");
+            tool.onClick();
+          },
+        });
+      }
+    }
+
+    for (const tpl of QUICK_TEMPLATES) {
+      if (
+        tpl.title.toLowerCase().includes(q) ||
+        tpl.subtitle.toLowerCase().includes(q) ||
+        tpl.projectName.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `tpl-${tpl.id}`,
+          kind: "قالب",
+          title: tpl.title,
+          subtitle: `${tpl.subtitle} (${tpl.ratio})`,
+          onSelect: () => {
+            setSearchOpen(false);
+            setSearchQuery("");
+            onCreateProject({
+              name: tpl.projectName,
+              aspectRatio: tpl.ratio,
+              isDemoMode: true,
+            });
+          },
+        });
+      }
+    }
+
+    for (const proj of activeProjects) {
+      if (proj.name.toLowerCase().includes(q)) {
+        results.push({
+          id: `proj-${proj.id}`,
+          kind: "پروژه",
+          title: proj.name,
+          subtitle: `${proj.aspectRatio || "16:9"} · ${formatCompactClock(proj.duration || 0)}`,
+          onSelect: () => {
+            setSearchOpen(false);
+            setSearchQuery("");
+            onOpenProject(proj.id);
+          },
+        });
+      }
+    }
+
+    for (const item of vaultItems) {
+      if (
+        item.name.toLowerCase().includes(q) ||
+        getVaultKindLabel(item.kind).toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `vault-${item.id}`,
+          kind: "خزانه",
+          title: item.name,
+          subtitle: `${getVaultKindLabel(item.kind)} · ${formatBytes(item.sizeBytes || 0)}`,
+          onSelect: () => {
+            setSearchOpen(false);
+            setActiveTab("vault");
+          },
+        });
+      }
+    }
+
+    for (const tip of GUIDE_QUICK_TIPS) {
+      if (
+        tip.title.toLowerCase().includes(q) ||
+        tip.desc.toLowerCase().includes(q) ||
+        tip.keywords.some((k) => k.toLowerCase().includes(q))
+      ) {
+        results.push({
+          id: `tip-${tip.id}`,
+          kind: "راهنما",
+          title: tip.title,
+          subtitle: tip.desc,
+          onSelect: () => {
+            setSearchOpen(false);
+            onOpenGuide?.();
+          },
+        });
+      }
+    }
+
+    for (const upd of APP_LATEST_UPDATES) {
+      if (
+        upd.title.toLowerCase().includes(q) ||
+        upd.desc.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `upd-${upd.id}`,
+          kind: "راهنما",
+          title: upd.title,
+          subtitle: upd.desc,
+          onSelect: () => {
+            setSearchOpen(false);
+            onOpenGuide?.();
+          },
+        });
+      }
+    }
+
+    return results.slice(0, 14);
+  }, [
+    searchQuery,
+    studioTools,
+    activeProjects,
+    vaultItems,
+    onCreateProject,
+    onOpenProject,
+    onOpenGuide,
+  ]);
 
   const desktopTabs: { id: HomeTab; label: string; count?: number; testId: string }[] = [
     { id: "edit", label: "تدوین", testId: "home-tab-edit" },
@@ -363,7 +564,19 @@ export function WelcomeScreen({
         onChange={(e) => {
           const files = Array.from(e.target.files || []);
           e.target.value = "";
-          if (files.length > 0) onCreateProjectWithFiles(files, newProjRatio);
+          if (files.length > 0) {
+            const choice = pendingUploadChoiceRef.current;
+            pendingUploadChoiceRef.current = null;
+            if (choice) {
+              onCreateProjectWithFiles(files, choice.aspectRatio, {
+                channelMode: choice.channelMode,
+                targetMinutes: choice.targetMinutes,
+                hasFacecam: choice.hasFacecam,
+              });
+            } else {
+              onCreateProjectWithFiles(files, newProjRatio);
+            }
+          }
         }}
       />
       <input
@@ -384,24 +597,73 @@ export function WelcomeScreen({
       <div className="flex-1 overflow-y-auto overflow-x-hidden pb-28 md:pb-8 bg-[#0E0B0A]">
         {/* Top Warm Atmospheric Gradient Hero fading smoothly into espresso obsidian */}
         <div
+          data-studio-hero="true"
           className="relative"
           style={{
             background:
               "radial-gradient(62% 85% at 14% 0%, rgba(234, 88, 12, 0.34), transparent 64%), radial-gradient(56% 80% at 88% 6%, rgba(190, 24, 93, 0.24), transparent 62%), radial-gradient(48% 58% at 50% 18%, rgba(245, 158, 11, 0.22), transparent 68%), linear-gradient(180deg, #2B1710 0%, #1F120E 42%, #130E0C 82%, #0E0B0A 100%)",
           }}
         >
-          {/* Header Row */}
-          <header className="max-w-6xl mx-auto px-4 sm:px-6 pt-3.5 sm:pt-4 pb-2 flex items-center justify-between gap-2">
-            {/* Brand with new warm aperture-play icon */}
-            <div className="flex items-center gap-2.5 shrink-0">
+          {/* Header Row — Guide button placed RIGHT AT THE START (top-right in RTL) */}
+          <header className="max-w-6xl mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-2 flex items-center justify-between gap-2">
+            {/* Start Zone: GUIDE BUTTON FIRST + Brand + Online/Offline Switch */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+              {onOpenGuide && (
+                <button
+                  type="button"
+                  data-testid="home-guide-btn"
+                  onClick={onOpenGuide}
+                  title="راهنمای کامل صفر تا صد، میانبرها و لینک‌ها"
+                  aria-label="باز کردن راهنمای برنامه"
+                  className="relative inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full bg-gradient-to-l from-amber-400/28 to-orange-500/22 hover:from-amber-400/40 hover:to-orange-500/32 border border-amber-300/45 text-amber-100 text-xs font-extrabold whitespace-nowrap cursor-pointer transition-all shadow-sm shrink-0"
+                >
+                  <HelpCircle className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>راهنما</span>
+                  {hasGuideUpdate && (
+                    <span
+                      className="w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[#1A120E] animate-pulse shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              )}
               <img
-                src="/icon.svg"
+                src="/pwa-192x192.png"
                 alt="تدوینگر"
-                className="w-8 h-8 rounded-xl shadow-[0_4px_16px_rgba(245,158,11,0.3)] ring-1 ring-amber-300/35 shrink-0"
+                className="w-8 h-8 rounded-xl shadow-[0_4px_16px_rgba(245,158,11,0.34)] ring-1 ring-amber-300/40 shrink-0 object-cover"
               />
-              <span className="text-[15px] font-black tracking-tight text-[#FBF4ED]">
+              <span className="hidden sm:inline text-[15px] font-black tracking-tight text-[#FBF4ED]">
                 تدوینگر
               </span>
+              {onSwitchMode && (
+                <button
+                  type="button"
+                  data-testid="home-mode-switch-btn"
+                  onClick={() => onSwitchMode(offlineMode ? "online" : "offline")}
+                  title={
+                    offlineMode
+                      ? "بازگشت به نسخه اصلی آنلاین"
+                      : "رفتن به نسخه بکاپ آفلاین (هوش محلی روی دستگاه)"
+                  }
+                  className={`inline-flex items-center gap-1 h-7 px-2 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors ${
+                    offlineMode
+                      ? "bg-amber-500/20 border-amber-400/50 text-amber-200"
+                      : "bg-white/[0.06] border-white/[0.12] text-amber-100/70 hover:bg-white/[0.12]"
+                  }`}
+                >
+                  {offlineMode ? (
+                    <>
+                      <WifiOff className="w-3 h-3" />
+                      <span className="hidden sm:inline">آفلاین</span>
+                    </>
+                  ) : (
+                    <>
+                      <Globe className="w-3 h-3" />
+                      <span className="hidden sm:inline">آنلاین</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Desktop Segmented Navigation */}
@@ -448,25 +710,42 @@ export function WelcomeScreen({
               )}
             </nav>
 
-            {/* Right Actions: Search + PWA + Cloud */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Right Actions: Working Global Search + Theme Picker + PWA + Cloud */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
+                data-testid="home-search-btn"
                 aria-label="جستجو"
+                aria-expanded={searchOpen}
                 onClick={() => {
-                  setSearchOpen((v) => !v);
-                  if (activeTab === "edit") setActiveTab("projects");
+                  setSearchOpen((v) => {
+                    const next = !v;
+                    if (!next) setSearchQuery("");
+                    return next;
+                  });
                 }}
-                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-amber-200/[0.18] backdrop-blur-md flex items-center justify-center text-amber-50 cursor-pointer transition-colors"
+                className={`w-9 h-9 rounded-full border backdrop-blur-md flex items-center justify-center cursor-pointer transition-colors ${
+                  searchOpen
+                    ? "bg-amber-400 text-[#140D08] border-amber-300 shadow-sm"
+                    : "bg-white/[0.08] hover:bg-white/[0.15] border-amber-200/[0.18] text-amber-50"
+                }`}
               >
-                <Search className="w-4 h-4" />
+                {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
               </button>
+              {onChangeAppTheme && (
+                <ThemePickerButton
+                  themeId={appThemeId}
+                  onChangeTheme={onChangeAppTheme}
+                  variant="welcome"
+                  align="left"
+                />
+              )}
               <PWAInstallButton compact showGuideWhenUnavailable variant="glass" />
               <button
                 type="button"
                 onClick={onSignIn}
                 disabled={signingIn}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-amber-200/[0.18] backdrop-blur-md text-xs font-semibold text-amber-50 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-amber-200/[0.18] backdrop-blur-md text-xs font-semibold text-amber-50 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-60"
               >
                 <Cloud className="w-3.5 h-3.5 text-amber-300" />
                 <span className="hidden sm:inline max-w-[110px] truncate">
@@ -475,6 +754,119 @@ export function WelcomeScreen({
               </button>
             </div>
           </header>
+
+          {/* Auto-focused Global Search Bar & Live Results Panel (works on every tab!) */}
+          {searchOpen && (
+            <div className="max-w-6xl mx-auto px-3 sm:px-6 pb-2.5">
+              <div className="rounded-2xl bg-[#18120F]/96 border border-amber-300/35 shadow-[0_14px_38px_rgba(0,0,0,0.55)] backdrop-blur-xl p-2.5 space-y-2">
+                <div className="relative flex items-center">
+                  <Search className="w-4 h-4 text-amber-300 absolute right-3 pointer-events-none" />
+                  <input
+                    ref={globalSearchInputRef}
+                    type="text"
+                    data-testid="home-global-search-input"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setSearchOpen(false);
+                        setSearchQuery("");
+                      } else if (e.key === "Enter" && unifiedSearchResults.length > 0) {
+                        unifiedSearchResults[0].onSelect();
+                      }
+                    }}
+                    placeholder="جستجو در ابزارها، موشن‌گرافیک، شورتز، پروژه‌ها، خزانه و راهنما..."
+                    className="w-full h-10 pr-10 pl-9 rounded-xl bg-[#110C0A] border border-amber-200/[0.16] text-xs sm:text-sm text-[#FBF4ED] placeholder:text-amber-100/45 focus:outline-none focus:border-amber-400"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="پاک کردن جستجو"
+                      onClick={() => setSearchQuery("")}
+                      className="w-7 h-7 rounded-lg hover:bg-white/10 text-amber-100/65 flex items-center justify-center absolute left-1.5 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {!searchQuery.trim() ? (
+                  <div className="flex flex-wrap items-center gap-1.5 px-1">
+                    <span className="text-[10.5px] text-amber-100/50 ml-1">جستجوی سریع:</span>
+                    {["موشن", "شورتز", "تدوین‌بین", "زیرنویس", "میم", "پروکسی", "تم"].map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setSearchQuery(chip)}
+                        className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-amber-400/20 border border-amber-200/[0.14] text-[10.5px] font-bold text-amber-100 cursor-pointer transition-colors"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                ) : unifiedSearchResults.length === 0 ? (
+                  <div
+                    data-testid="home-search-empty"
+                    className="py-4 px-2 text-center space-y-2"
+                  >
+                    <p className="text-xs font-bold text-amber-100/80">
+                      موردی برای «{searchQuery}» پیدا نشد.
+                    </p>
+                    <div className="flex items-center justify-center gap-2">
+                      {onOpenGuide && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchOpen(false);
+                            onOpenGuide();
+                          }}
+                          className="h-8 px-3 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-[11px] font-bold text-amber-200 cursor-pointer"
+                        >
+                          جستجو در راهنما
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        className="h-8 px-3 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-[11px] font-semibold text-amber-100 cursor-pointer"
+                      >
+                        پاک کردن
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    data-testid="home-search-results"
+                    className="max-h-[260px] overflow-y-auto divide-y divide-amber-200/[0.08]"
+                  >
+                    {unifiedSearchResults.map((res) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={res.onSelect}
+                        className="w-full py-2.5 px-2.5 flex items-center justify-between gap-2.5 text-right hover:bg-white/[0.06] rounded-xl cursor-pointer transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="shrink-0 text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-400/18 text-amber-300 border border-amber-300/25">
+                              {res.kind}
+                            </span>
+                            <span className="text-xs font-bold text-[#FBF4ED] truncate">
+                              {res.title}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-amber-100/55 truncate mt-0.5">
+                            {res.subtitle}
+                          </p>
+                        </div>
+                        <ChevronLeft className="w-4 h-4 text-amber-300/70 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Hero Section + Dual Warm Glass Cards + Recent Projects Strip */}
           <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-3 pb-3 space-y-3">
@@ -509,19 +901,19 @@ export function WelcomeScreen({
               )}
             </div>
 
-            {/* Dual Warm Glassmorphic Action Cards */}
-            <div className="grid grid-cols-12 gap-3">
+            {/* Compact Dual Warm Glassmorphic Action Cards */}
+            <div className="grid grid-cols-12 gap-2.5">
               {/* Primary Card: New Video / Multi-file Picker */}
               <button
                 type="button"
                 data-testid="home-new-project-btn"
                 onClick={() => multiCreateInputRef.current?.click()}
-                className="col-span-7 sm:col-span-8 group h-[86px] sm:h-[94px] rounded-2xl bg-gradient-to-br from-amber-500/22 via-orange-600/14 to-[#1E1511]/90 hover:from-amber-500/32 hover:via-orange-600/22 border border-amber-300/35 backdrop-blur-xl shadow-[0_10px_32px_rgba(0,0,0,0.45)] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.985]"
+                className="col-span-7 sm:col-span-8 group h-[68px] sm:h-[76px] rounded-2xl bg-gradient-to-br from-amber-500/22 via-orange-600/14 to-[#1E1511]/90 hover:from-amber-500/32 hover:via-orange-600/22 border border-amber-300/35 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5 cursor-pointer transition-all active:scale-[0.985]"
               >
                 <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-300 to-orange-500 text-[#140D08] flex items-center justify-center shadow-[0_4px_14px_rgba(245,158,11,0.35)] group-hover:scale-105 transition-transform">
-                  <Plus className="w-5 h-5 stroke-[2.5]" />
+                  <Plus className="w-4.5 h-4.5 stroke-[2.5]" />
                 </span>
-                <span className="text-sm sm:text-[15px] font-bold text-[#FBF4ED]">
+                <span className="text-sm sm:text-[15px] font-extrabold text-[#FBF4ED]">
                   ویدیوی جدید
                 </span>
               </button>
@@ -531,14 +923,63 @@ export function WelcomeScreen({
                 type="button"
                 data-testid="home-photo-vault-btn"
                 onClick={() => setActiveTab("vault")}
-                className="col-span-5 sm:col-span-4 group h-[86px] sm:h-[94px] rounded-2xl bg-[#1D1512]/88 hover:bg-[#271C17] border border-amber-200/[0.16] backdrop-blur-xl shadow-[0_10px_28px_rgba(0,0,0,0.38)] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.985]"
+                className="col-span-5 sm:col-span-4 group h-[68px] sm:h-[76px] rounded-2xl bg-[#1D1512]/88 hover:bg-[#271C17] border border-amber-200/[0.16] backdrop-blur-xl shadow-[0_8px_20px_rgba(0,0,0,0.34)] flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.985]"
               >
-                <span className="w-8 h-8 rounded-xl bg-amber-200/[0.14] text-amber-200 border border-amber-200/20 flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <ImageIcon className="w-4.5 h-4.5" />
+                <span className="w-7 h-7 rounded-lg bg-amber-200/[0.14] text-amber-200 border border-amber-200/20 flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <ImageIcon className="w-4 h-4" />
                 </span>
-                <span className="text-sm sm:text-[15px] font-bold text-[#FBF4ED]">
-                  عکس و خزانه
+                <span className="text-xs sm:text-sm font-bold text-[#FBF4ED]">
+                  خزانه
                 </span>
+              </button>
+            </div>
+
+            {/* Direct Home Screen Launchers: Motion Graphics & Shorts AI */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                data-hero-launcher="true"
+                data-testid="home-hero-motion-btn"
+                onClick={() => handleOpenTool("motion")}
+                className="group p-2.5 sm:px-3.5 rounded-2xl bg-gradient-to-l from-[#3A2212]/90 via-[#251710]/95 to-[#1B120E] hover:from-[#4A2B16] border border-amber-400/35 flex items-center justify-between gap-2 text-right cursor-pointer transition-all active:scale-[0.985]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Clapperboard className="w-4.5 h-4.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-[13px] font-extrabold text-[#FBF4ED] truncate">
+                      موشن‌گرافیک
+                    </p>
+                    <p className="text-[10px] text-amber-200/75 truncate">
+                      ۱۰ سبک وایرال + AI
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4 h-4 text-amber-300 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                data-hero-launcher="true"
+                data-testid="home-hero-shorts-btn"
+                onClick={() => handleOpenTool("shorts")}
+                className="group p-2.5 sm:px-3.5 rounded-2xl bg-gradient-to-l from-[#3E1B16]/90 via-[#271412]/95 to-[#1B120E] hover:from-[#4F221C] border border-orange-400/35 flex items-center justify-between gap-2 text-right cursor-pointer transition-all active:scale-[0.985]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-orange-500/20 border border-orange-400/40 text-orange-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Smartphone className="w-4.5 h-4.5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-[13px] font-extrabold text-[#FBF4ED] truncate">
+                      شورتز ساز ۹:۱۶
+                    </p>
+                    <p className="text-[10px] text-orange-200/65 truncate">
+                      میم، صدا و ترنزیشن
+                    </p>
+                  </div>
+                </div>
+                <ChevronLeft className="w-4 h-4 text-orange-300 shrink-0" />
               </button>
             </div>
 
@@ -674,50 +1115,43 @@ export function WelcomeScreen({
             </form>
           )}
 
-          {/* Optional Search Input */}
-          {(searchOpen || activeTab === "projects" || activeTab === "vault") &&
-            activeTab !== "trash" && (
+          {/* Tab-specific Filter Header (only on projects/vault; global search handles edit) */}
+          {(activeTab === "projects" || activeTab === "vault") && (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                {activeTab === "edit" ? (
-                  <h2 className="text-sm font-extrabold text-[#FBF4ED]">ابزارهای سریع استودیو</h2>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#FBF4ED]">
-                      {activeTab === "projects" ? "پروژه‌های من" : "خزانه بک‌آپ رسانه‌ها"}
-                    </h2>
-                    <span className="text-xs text-amber-100/55 flex items-center gap-1.5">
-                      {activeTab === "projects" ? (
-                        <>
-                          <span className="font-mono-num text-amber-300">{activeProjects.length}</span>
-                          <span>پروژه</span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-mono-num text-amber-300">{vaultItems.length}</span>
-                          <span>فایل</span>
-                          <span className="text-amber-100/25">·</span>
-                          <span className="font-mono-num">{formatBytes(vaultTotalBytes)}</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                )}
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#FBF4ED]">
+                    {activeTab === "projects" ? "پروژه‌های من" : "خزانه بک‌آپ رسانه‌ها"}
+                  </h2>
+                  <span className="text-xs text-amber-100/55 flex items-center gap-1.5">
+                    {activeTab === "projects" ? (
+                      <>
+                        <span className="font-mono-num text-amber-300">{activeProjects.length}</span>
+                        <span>پروژه</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-mono-num text-amber-300">{vaultItems.length}</span>
+                        <span>فایل</span>
+                        <span className="text-amber-100/25">·</span>
+                        <span className="font-mono-num">{formatBytes(vaultTotalBytes)}</span>
+                      </>
+                    )}
+                  </span>
+                </div>
 
                 <div className="flex items-center gap-2 w-full sm:w-auto">
-                  {(searchOpen || activeTab !== "edit") && (
-                    <div className="relative flex-1 sm:w-60">
-                      <Search className="w-3.5 h-3.5 text-amber-200/45 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder={
-                          activeTab === "vault" ? "جستجوی فایل در خزانه..." : "جستجوی پروژه..."
-                        }
-                        className="w-full h-9 pr-9 pl-3 rounded-xl bg-[#1A1310] border border-amber-200/[0.12] text-xs text-[#FBF4ED] placeholder:text-amber-100/35 focus:outline-none focus:border-amber-400"
-                      />
-                    </div>
-                  )}
+                  <div className="relative flex-1 sm:w-60">
+                    <Search className="w-3.5 h-3.5 text-amber-200/45 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        activeTab === "vault" ? "جستجوی فایل در خزانه..." : "جستجوی پروژه..."
+                      }
+                      className="w-full h-9 pr-9 pl-3 rounded-xl bg-[#1A1310] border border-amber-200/[0.12] text-xs text-[#FBF4ED] placeholder:text-amber-100/35 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
 
                   {activeTab === "vault" && (
                     <button
@@ -737,7 +1171,7 @@ export function WelcomeScreen({
           {/* TAB 1: EDIT HUB — Tools Grid + One-Click Preset Templates */}
           {activeTab === "edit" && (
             <section className="space-y-4">
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-y-2.5 gap-x-2 pt-0.5">
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-y-2 gap-x-1.5 pt-0.5">
                 {studioTools.map((tool) => {
                   const Icon = tool.icon;
                   return (
@@ -746,22 +1180,17 @@ export function WelcomeScreen({
                       type="button"
                       data-testid={`home-tool-${tool.id}`}
                       onClick={tool.onClick}
-                      className="group flex flex-col items-center justify-start gap-2.5 py-2.5 px-1 rounded-2xl hover:bg-[#1B1410] active:bg-[#241A15] cursor-pointer transition-colors"
+                      className="group flex flex-col items-center justify-start gap-1.5 py-2 px-1 rounded-xl hover:bg-[#1B1410] active:bg-[#241A15] cursor-pointer transition-colors"
                     >
-                      <div className="relative w-12 h-12 rounded-2xl bg-[#17110E] border border-amber-200/[0.1] flex items-center justify-center group-hover:border-amber-300/30 group-hover:scale-105 transition-all">
-                        <Icon className={`w-6 h-6 stroke-[1.75] ${tool.tint}`} />
+                      <div className="relative w-10 h-10 rounded-xl bg-[#17110E] border border-amber-200/[0.1] flex items-center justify-center group-hover:border-amber-300/35 group-hover:scale-105 transition-all">
+                        <Icon className={`w-5 h-5 stroke-[1.8] ${tool.tint}`} />
                         {tool.badge && (
-                          <span className="absolute -top-1 -left-1 px-1.5 py-0.5 text-[9px] font-black rounded-full bg-gradient-to-l from-amber-400 to-orange-500 text-[#140D08] leading-none shadow-sm">
+                          <span className="absolute -top-1 -left-1 px-1 py-0.5 text-[8px] font-black rounded-full bg-gradient-to-l from-amber-400 to-orange-500 text-[#140D08] leading-none shadow-sm">
                             {tool.badge}
                           </span>
                         )}
-                        {typeof tool.count === "number" && (
-                          <span className="font-mono-num absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 text-[9px] font-bold rounded-full bg-[#FBF4ED] text-[#140D08] flex items-center justify-center leading-none">
-                            {tool.count}
-                          </span>
-                        )}
                       </div>
-                      <span className="text-[12px] sm:text-[13px] font-semibold text-amber-50/90 text-center leading-snug">
+                      <span className="text-[11px] sm:text-[12px] font-semibold text-amber-50/90 text-center leading-tight">
                         {tool.label}
                       </span>
                     </button>
@@ -795,23 +1224,23 @@ export function WelcomeScreen({
                             isDemoMode: true,
                           })
                         }
-                        className={`group p-3.5 rounded-2xl bg-gradient-to-br ${tpl.gradient} border border-amber-200/[0.14] hover:border-amber-300/40 text-right flex flex-col gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-sm`}
+                        className={`group p-2.5 rounded-xl bg-gradient-to-br ${tpl.gradient} border border-amber-200/[0.14] hover:border-amber-300/40 text-right flex flex-col gap-1.5 cursor-pointer transition-all active:scale-[0.98] shadow-sm`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
-                            className={`w-8 h-8 rounded-xl bg-black/25 border border-white/10 flex items-center justify-center ${tpl.accent} group-hover:scale-105 transition-transform`}
+                            className={`w-7 h-7 rounded-lg bg-black/25 border border-white/10 flex items-center justify-center ${tpl.accent} group-hover:scale-105 transition-transform`}
                           >
-                            <TIcon className="w-4 h-4" />
+                            <TIcon className="w-3.5 h-3.5" />
                           </span>
-                          <span className="font-mono-num text-[10px] font-bold px-2 py-0.5 rounded-md bg-black/30 text-amber-100/80 border border-white/10">
+                          <span className="font-mono-num text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/30 text-amber-100/80 border border-white/10">
                             {tpl.ratio}
                           </span>
                         </div>
                         <div className="space-y-0.5">
-                          <p className="text-xs sm:text-[13px] font-extrabold text-[#FBF4ED]">
+                          <p className="text-xs font-extrabold text-[#FBF4ED]">
                             {tpl.title}
                           </p>
-                          <p className="text-[11px] text-amber-100/60 leading-snug">
+                          <p className="text-[10px] text-amber-100/60 leading-snug">
                             {tpl.subtitle}
                           </p>
                         </div>
@@ -1406,6 +1835,23 @@ export function WelcomeScreen({
           )}
         </button>
       </nav>
+
+      <PreUploadModal
+        open={preUploadOpen}
+        defaultAspectRatio={newProjRatio}
+        onClose={() => setPreUploadOpen(false)}
+        onConfirm={(choice) => {
+          pendingUploadChoiceRef.current = choice;
+          setNewProjRatio(choice.aspectRatio);
+          setPreUploadOpen(false);
+          multiCreateInputRef.current?.click();
+        }}
+        onSkipToPicker={() => {
+          pendingUploadChoiceRef.current = null;
+          setPreUploadOpen(false);
+          multiCreateInputRef.current?.click();
+        }}
+      />
     </div>
   );
 }

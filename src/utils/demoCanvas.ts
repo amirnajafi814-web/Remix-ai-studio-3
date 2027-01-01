@@ -195,6 +195,7 @@ function drawChannelModeDemoScene(
     tech: ["#0A192F", "#122B4E", "#060F1C", "#38BDF8"],
     horror: ["#1C0A0A", "#331111", "#0A0404", "#EF4444"],
     cooking: ["#2A1508", "#47240E", "#140A04", "#FB923C"],
+    comedy: ["#241C08", "#40310E", "#110D04", "#FACC15"],
   };
 
   const titles: Record<Exclude<ChannelModeId, "football">, string[]> = {
@@ -210,6 +211,7 @@ function drawChannelModeDemoScene(
     tech: ["نتیجه تست در شروع", "آنباکس و طراحی", "مقایسه عملکرد", "ارزش خرید نهایی"],
     horror: ["شروع ماجرای رازآلود", "سرنخ اول", "اوج تعلیق!", "پایان ضربه‌دار"],
     cooking: ["نمایش غذای نهایی", "تایم‌لپس آماده‌سازی", "پخت و حرارت", "تست طعم و امتیاز"],
+    comedy: ["قلاب و ستاپ پانچ‌لاین", "زوم شوک روی سوتی!", "انفجار خنده و میم", "فریز سیاه‌سفید پایانی"],
   };
 
   const [c1, c2, c3, accent] = palettes[mode];

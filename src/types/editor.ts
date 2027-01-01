@@ -293,6 +293,16 @@ export type MemeId =
   | "en_gif_nope"
   | "en_gif_bruh_spin"
   | "en_gif_sheesh"
+  | "sh_fa_stop"
+  | "sh_fa_plot_twist"
+  | "sh_fa_secret"
+  | "sh_fa_legend"
+  | "sh_fa_mistake"
+  | "sh_en_hold_up"
+  | "sh_en_wait_what"
+  | "sh_en_boom_fact"
+  | "sh_en_real_talk"
+  | "sh_en_ratio"
   | "custom";
 
 export type OverlayAnimationId =
@@ -358,6 +368,7 @@ export type ChannelModeId =
   | "boardgame"
   | "eating"
   | "jokes"
+  | "comedy"
   | "shopping"
   | "dubbing"
   | "vlog"
@@ -1079,14 +1090,28 @@ export interface ProxyMediaRecord {
   updatedAt: number;
 }
 
-export type ExportResolution = "source" | "720p" | "1080p" | "4k" | "8k";
-export type ExportFps = 30 | 60 | 120;
+export type ExportResolution =
+  | "source"
+  | "240p"
+  | "360p"
+  | "480p"
+  | "720p"
+  | "1080p"
+  | "2k"
+  | "4k"
+  | "8k";
+export type ExportFps = 24 | 25 | 30 | 50 | 60 | 120;
 export type ExportQuality = "standard" | "high" | "ultra" | "source_match" | "custom";
-export type ExportFormat = "mp4" | "webm";
-export type ExportCodec = "auto" | "h264" | "hevc";
+export type ExportFormat = "mp4" | "webm" | "gif";
+export type ExportCodec = "auto" | "h264" | "hevc" | "vp9" | "av1";
 export type ExportMode = "quality" | "target_size";
 export type ExportTargetSizeGb = 2 | 4 | 6 | 8 | 16 | 24;
-export type ExportEngineKind = "webcodecs_mp4" | "mediarecorder_mp4" | "mediarecorder_webm";
+export type ExportEngineKind =
+  | "webcodecs_mp4"
+  | "mediarecorder_mp4"
+  | "mediarecorder_webm"
+  | "gif_encoder";
+export type OpticalFlowLevel = "off" | "smooth_2x" | "ultra_4x";
 
 export interface ExportSettings {
   format: ExportFormat;
@@ -1099,6 +1124,10 @@ export interface ExportSettings {
   targetSizeGb?: ExportTargetSizeGb;
   customVideoBitrateMbps?: number;
   audioBitrateKbps?: number;
+  aiUltraHd?: boolean;
+  opticalFlow?: boolean;
+  opticalFlowLevel?: OpticalFlowLevel;
+  bitrateMode?: "vbr" | "cbr";
 }
 
 export interface ResolutionSupport {
@@ -1295,6 +1324,17 @@ export interface ShortsOverlaySuggestion {
   duration: number;
   text: string;
   style?: TextStyleId;
+  customColor?: string;
+  fontFamily?: string;
+  scale?: number;
+  animIn?: OverlayAnimationId;
+  animOut?: OverlayAnimationId;
+}
+
+export interface ShortsTransitionSuggestion {
+  timeOffset: number;
+  transition: TransitionId;
+  label?: string;
 }
 
 export interface ShortsMemeSuggestion {
@@ -1329,6 +1369,7 @@ export interface ShortsCandidate {
   captions: ShortsOverlaySuggestion[];
   memes: ShortsMemeSuggestion[];
   sfx: ShortsSfxSuggestion[];
+  transitions?: ShortsTransitionSuggestion[];
 }
 
 // ============================================================

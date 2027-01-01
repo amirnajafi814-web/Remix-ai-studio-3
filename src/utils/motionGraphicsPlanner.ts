@@ -12,7 +12,7 @@ import type {
   TransitionClip,
   TransitionId,
 } from "../types/editor";
-import { DEFAULT_TRACK_IDS } from "./multitrackOps";
+import { DEFAULT_TRACK_IDS } from "./multitrackOps.ts";
 
 export type MotionGraphicsStyleId =
   | "random_auto"

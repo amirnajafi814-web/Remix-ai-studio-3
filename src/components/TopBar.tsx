@@ -3,15 +3,19 @@ import {
   Database,
   Download,
   FolderPlus,
+  HelpCircle,
   LogOut,
   Save,
   ScanSearch,
+  Sparkles,
   Trash2,
   Upload,
   UserCheck,
 } from "lucide-react";
+import type { AppThemeId } from "../data/appThemes";
 import type { AspectRatio } from "../types/editor";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { ThemePickerButton } from "./ThemePickerButton";
 
 interface TopBarProps {
   projectName: string;
@@ -30,6 +34,11 @@ interface TopBarProps {
   onOpenAccount: () => void;
   onExportClick: () => void;
   onOpenTadvinBin?: () => void;
+  onOpenGuide?: () => void;
+  hasGuideUpdate?: boolean;
+  appThemeId?: AppThemeId;
+  onChangeAppTheme?: (id: AppThemeId) => void;
+  onOpenStylePicker?: () => void;
   savedNotice: boolean;
   signedInLabel?: string | null;
 }
@@ -50,6 +59,11 @@ export function TopBar({
   onOpenAccount,
   onExportClick,
   onOpenTadvinBin,
+  onOpenGuide,
+  hasGuideUpdate = false,
+  appThemeId = "amber_espresso",
+  onChangeAppTheme,
+  onOpenStylePicker,
   savedNotice,
   signedInLabel,
 }: TopBarProps) {
@@ -73,9 +87,9 @@ export function TopBar({
 
         <div className="flex items-center gap-2 shrink-0">
           <img
-            src="/icon.svg"
+            src="/pwa-192x192.png"
             alt="تدوینگر"
-            className="w-6 h-6 rounded-md shadow-sm ring-1 ring-amber-300/25 shrink-0"
+            className="w-7 h-7 rounded-lg shadow-[0_2px_10px_rgba(245,158,11,0.28)] ring-1 ring-amber-300/35 shrink-0 object-cover"
           />
           <span className="hidden sm:inline text-[14px] sm:text-[15px] font-extrabold tracking-tight text-[#FBF4ED] whitespace-nowrap shrink-0">
             تدوینگر
@@ -187,6 +201,44 @@ export function TopBar({
             </button>
           ))}
         </div>
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            data-testid="topbar-guide-btn"
+            onClick={onOpenGuide}
+            title="راهنمای کامل برنامه"
+            className="relative inline-flex items-center gap-1 h-7 px-2 rounded-md bg-amber-500/14 hover:bg-amber-500/24 border border-amber-300/35 text-[11px] font-bold text-amber-200 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">راهنما</span>
+            {hasGuideUpdate && (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+            )}
+          </button>
+        )}
+
+        {onOpenStylePicker && (
+          <button
+            type="button"
+            data-testid="topbar-style-btn"
+            onClick={onOpenStylePicker}
+            title="انتخاب سبک پروژه"
+            className="hidden xl:inline-flex items-center gap-1 h-7 px-2 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-amber-200/[0.14] text-[11px] font-bold text-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+            <span>سبک</span>
+          </button>
+        )}
+
+        {onChangeAppTheme && (
+          <ThemePickerButton
+            themeId={appThemeId}
+            onChangeTheme={onChangeAppTheme}
+            compact
+            align="left"
+          />
+        )}
 
         <div className="hidden md:flex">
           <PWAInstallButton showGuideWhenUnavailable />

@@ -11,6 +11,12 @@ import {
 } from "../src/utils/referenceLinks.ts";
 import { extractYouTubeVideoId, canonicalYouTubeUrl } from "../src/shared/youtube.ts";
 import { safeParseJsonObject } from "./analysisExtensions.ts";
+import { sanitizeCastProfileGroup } from "../src/utils/castProfiles.ts";
+import {
+  getSpecialistAgentMeta,
+  sanitizeSpecialistResult,
+  type SpecialistAgentId,
+} from "../src/utils/aiSpecialists.ts";
 
 interface ModelCandidate {
   model: string;
@@ -761,6 +767,280 @@ export function registerTadvinBinExtendedRoutes(
       });
     } catch (err) {
       console.error("[/api/ai-coach-suggest]", err);
+      const formatted = deps.formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 5) Multi-Person Cast & Behavioral Profiler (any platform link + optional notes)
+  app.post("/api/tadvinbin/analyze-people", async (req, res) => {
+    if (!deps.checkRateLimit(req, res, 16)) return;
+    if (!deps.hasValidGeminiKey()) return deps.respondMissingKey(res);
+
+    const rawUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+    const groupTitle = typeof req.body?.title === "string" ? req.body.title.trim().slice(0, 140) : "";
+    const userNotes = typeof req.body?.notes === "string" ? req.body.notes.trim().slice(0, 4000) : "";
+
+    let normalizedUrl = "";
+    if (rawUrl) {
+      const safe = normalizeReferenceUrl(rawUrl);
+      if (!safe) {
+        res.status(400).json({
+          error: "آدرس لینک معتبر نیست. لطفاً یک لینک عمومی http یا https وارد کنید.",
+        });
+        return;
+      }
+      normalizedUrl = safe;
+    }
+
+    if (!normalizedUrl && !userNotes) {
+      res.status(400).json({
+        error: "لطفاً لینک ویدیو/کانال (از هر پلتفرمی) یا توضیح کوتاهی درباره افراد حاضر وارد کنید.",
+      });
+      return;
+    }
+
+    const platform = normalizedUrl ? detectReferencePlatform(normalizedUrl) : "web";
+    const meta = PLATFORM_META[platform];
+    const ytId = platform === "youtube" && normalizedUrl ? extractYouTubeVideoId(normalizedUrl) : null;
+
+    try {
+      let og = { title: "", description: "", siteName: "", thumbnailUrl: "", fetched: false };
+      let analysisBasis: "video_direct" | "metadata_and_notes" | "manual_notes" = "manual_notes";
+      let accessNote = "";
+
+      if (normalizedUrl && platform === "youtube" && ytId) {
+        const canonical = canonicalYouTubeUrl(ytId);
+        try {
+          const r = await fetch(
+            `https://www.youtube.com/oembed?url=${encodeURIComponent(canonical)}&format=json`
+          );
+          if (r.ok) {
+            const j = (await r.json()) as {
+              title?: string;
+              author_name?: string;
+              thumbnail_url?: string;
+            };
+            og = {
+              title: j.title || "",
+              description: "",
+              siteName: j.author_name || "YouTube",
+              thumbnailUrl: j.thumbnail_url || `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
+              fetched: true,
+            };
+          }
+        } catch {
+          // continue cleanly
+        }
+        analysisBasis = "video_direct";
+        accessNote = "ویدیوی یوتیوب برای شناخت دقیق تمام افراد حاضر و رفتارهایشان به‌صورت مستقیم بررسی شد.";
+      } else if (normalizedUrl && platform === "direct_video") {
+        og = {
+          title: groupTitle || normalizedUrl.split("/").pop()?.split("?")[0] || "ویدیوی مستقیم",
+          description: userNotes,
+          siteName: meta.label,
+          thumbnailUrl: "",
+          fetched: true,
+        };
+        analysisBasis = "metadata_and_notes";
+        accessNote = "لینک مستقیم ثبت شد و پروفایل افراد بر اساس اطلاعات لینک و توضیحات شما ساخته شد.";
+      } else if (normalizedUrl) {
+        og = await fetchPublicOpenGraph(normalizedUrl);
+        analysisBasis = og.fetched ? "metadata_and_notes" : "manual_notes";
+        accessNote = og.fetched
+          ? `اطلاعات عمومی صفحه از ${meta.label} خوانده شد و با توضیحات شما درباره افراد ترکیب شد.`
+          : `پلتفرم ${meta.label} دسترسی مستقیم به فریم‌های ویدیو را محدود می‌کند؛ پروفایل بر اساس لینک و یادداشت‌های شما ساخته شد و می‌توانید هر جزئیاتی را ویرایش کنید.`;
+      } else {
+        analysisBasis = "manual_notes";
+        accessNote = "پروفایل بر اساس توضیحات نوشته‌شده شما درباره افراد ساخته شد.";
+      }
+
+      const systemPrompt = `تو روانشناس رفتار رسانه، کارگردان بازیگری و مشاور ارشد تولید محتوا برای سازندگان فارسی هستی.
+وظیفه: با بررسی لینک/ویدیو و توضیحات کاربر، **تمام افراد حاضر (نه فقط یک نفر)** را شناسایی و پروفایل رفتاری، شخصیتی و اخلاقی هر کدام را به زبان فارسی دقیق، محترمانه و کاربردی استخراج کن تا در ادامه پرامپت‌های ضبط و تدوین ویدیو دقیقاً متناسب با خودِ آن افراد ساخته شود.
+قوانین حیاتی صداقت:
+- اگر بیشتر از یک نفر در ویدیو یا یادداشت هست، برای تک‌تک آن‌ها (مثلاً ۲ تا ۶ نفر) یک آیتم جدا در people بساز.
+- اگر نام دقیق کسی را نمی‌دانی، از عنوان قابل‌تشخیص مثل «میزبان اصلی (پیراهن مشکی / سمت راست)» یا «هم‌بازی / مهمان ۱» استفاده کن و هرگز اسم ساختگی نزن.
+- قضاوت توهین‌آمیز نکن؛ خصوصیات اخلاقی/ارزشی را مثبت، سازنده و حرفه‌ای بنویس (مثلاً احترام به مخاطب، طنز سالم، رقابت‌جویی دوستانه).
+- اگر ویدیو مستقیم دیده نشده، صادقانه فقط بر مبنای یادداشت و اطلاعات عمومی پلتفرم پیشنهاد بده.
+
+فقط JSON معتبر با این ساختار دقیق برگردان:
+{
+  "title": "نام کوتاه گروه یا کانال",
+  "summary": "جمع‌بندی شناخت افراد حاضر در ۲ تا ۳ جمله",
+  "groupDynamics": "شیمی، نوع تعامل، کل‌کل یا هماهنگی بین این افراد",
+  "sharedAudienceTone": "لحن مشترک مناسب مخاطب این جمع",
+  "people": [
+    {
+      "name": "نام یا عنوان قابل تشخیص فرد",
+      "role": "نقش در ویدیو (میزبان اصلی، هم‌بازی، مهمان، منتقد، ...)",
+      "personalityTraits": ["ویژگی ۱", "ویژگی ۲", "ویژگی ۳", "ویژگی ۴"],
+      "behavioralStyle": "سبک رفتاری، انرژی و واکنش‌های رایج جلوی دوربین",
+      "moralAndValues": "خصوصیات اخلاقی، حدود شوخی و ارزش‌هایی که رعایت می‌کند",
+      "speakingStyle": "لحن صحبت، سرعت کلام، تکیه‌کلام یا فرم بیان",
+      "humorAndTriggers": "چه نوع شوخی، کل‌کل یا موقعیتی باعث بهترین واکنش او می‌شود",
+      "strengthsOnCamera": "نقاط قوت اصلی او جلوی دوربین",
+      "recordingTips": "پیشنهاد مشخص برای اینکه این فرد در ضبط و اجرا بهتر بدرخشد",
+      "editingNotes": "پیشنهاد مشخص تدوین (زوم، کات، میم، رنگ، زیرنویس، افکت صوتی) مناسب همین فرد",
+      "avoidNotes": "چه نوع شوخی، کات یا افکتی به شخصیت او نمی‌آید"
+    }
+  ]
+}`;
+
+      const userPayloadText = [
+        normalizedUrl ? `لینک منبع: ${normalizedUrl}` : "",
+        `پلتفرم: ${meta.label}`,
+        groupTitle ? `عنوان گروه/ویدیو: ${groupTitle}` : "",
+        og.title ? `عنوان صفحه: ${og.title}` : "",
+        og.siteName ? `کانال/سازنده: ${og.siteName}` : "",
+        og.description ? `توضیحات صفحه: ${og.description}` : "",
+        userNotes
+          ? `توضیحات کاربر درباره افراد، نام‌ها و ویژگی‌ها:\n${userNotes}`
+          : "توضیحات کاربر: (وارد نشده — تمام افراد قابل‌تشخیص را بررسی کن)",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const modelInput =
+        platform === "youtube" && ytId
+          ? [
+              { type: "text", text: userPayloadText },
+              { type: "video", uri: canonicalYouTubeUrl(ytId), mime_type: "video/mp4" },
+            ]
+          : userPayloadText;
+
+      let rawJson = "";
+      try {
+        rawJson = await runTextInteractionWithFallback(
+          ai,
+          systemPrompt,
+          modelInput,
+          REASONING_CANDIDATES,
+          true,
+          65_000
+        );
+      } catch {
+        if (platform === "youtube" && ytId) {
+          analysisBasis = og.fetched ? "metadata_and_notes" : "manual_notes";
+          accessNote =
+            "دسترسی مستقیم به فریم‌های این ویدیوی یوتیوب ممکن نشد؛ پروفایل افراد بر اساس عنوان، کانال و توضیحات شما ساخته شد.";
+          rawJson = await runTextInteractionWithFallback(
+            ai,
+            systemPrompt,
+            userPayloadText,
+            FAST_CANDIDATES,
+            true,
+            40_000
+          );
+        } else {
+          throw new Error("تحلیل افراد ناموفق بود.");
+        }
+      }
+
+      const parsed = safeParseJsonObject(rawJson) ?? {};
+      const castGroup = sanitizeCastProfileGroup({
+        title: parsed.title || groupTitle || og.title || `افراد ${meta.label}`,
+        sourceUrl: normalizedUrl || undefined,
+        platform,
+        platformLabel: meta.label,
+        thumbnailUrl: og.thumbnailUrl || undefined,
+        summary: parsed.summary,
+        groupDynamics: parsed.groupDynamics,
+        sharedAudienceTone: parsed.sharedAudienceTone,
+        analysisBasis,
+        accessNote,
+        people: parsed.people,
+      });
+
+      res.json({ castGroup });
+    } catch (err) {
+      console.error("[/api/tadvinbin/analyze-people]", err);
+      const formatted = deps.formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // 6) Specialized Multi-Agent AI Suite (Title/Thumbnail, Script/Caption, SEO/Chapters, Sound/Pacing)
+  app.post("/api/ai-specialist", async (req, res) => {
+    if (!deps.checkRateLimit(req, res, 20)) return;
+    if (!deps.hasValidGeminiKey()) return deps.respondMissingKey(res);
+
+    const rawAgent = String(req.body?.agent || "title_thumbnail");
+    const allowedAgents = new Set<SpecialistAgentId>([
+      "title_thumbnail",
+      "script_caption",
+      "seo_chapters",
+      "sound_pacing",
+    ]);
+    const agent: SpecialistAgentId = allowedAgents.has(rawAgent as SpecialistAgentId)
+      ? (rawAgent as SpecialistAgentId)
+      : "title_thumbnail";
+    const meta = getSpecialistAgentMeta(agent);
+
+    const projectName = typeof req.body?.projectName === "string" ? req.body.projectName.trim().slice(0, 160) : "ویدیو";
+    const duration = Math.max(5, Math.min(43200, Number(req.body?.duration) || 60));
+    const channelMode = typeof req.body?.channelMode === "string" ? req.body.channelMode.slice(0, 40) : "general";
+    const userPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
+    const castContext = typeof req.body?.castContext === "string" ? req.body.castContext.trim().slice(0, 3200) : "";
+    const segments = Array.isArray(req.body?.segments)
+      ? req.body.segments.slice(0, 30).map((s: Record<string, unknown>) => ({
+          start: Number(s?.start) || 0,
+          end: Number(s?.end) || 0,
+          label: String(s?.label || "").slice(0, 60),
+          keep: Boolean(s?.keep),
+        }))
+      : [];
+
+    const roleSpecificRules: Record<SpecialistAgentId, string> = {
+      title_thumbnail:
+        "حداقل ۵ پیشنهاد شامل عنوان‌های کلیک‌خور صادقانه فارسی، ایده‌های ترکیب‌بندی تامبنیل (متن حداکثر ۳ کلمه‌ای + حس چهره + رنگ‌بندی) و یک readyPrompt برای اعمال تیتر شروع روی تایم‌لاین بده.",
+      script_caption:
+        "شامل ۳ گزینه قلاب گفتاری ۳ ثانیه اول، بازنویسی طبیعی یک دیالوگ یا نریشن کوتاه فارسی، کپشن آماده اینستاگرام/یوتیوب و هشتگ‌های هدفمند باشد. لحن را دقیقاً با افراد حاضر هماهنگ کن.",
+      seo_chapters:
+        "شامل فصل‌بندی دقیق تایم‌کددار از 00:00 تا پایان مدت ویدیو، عنوان و توضیحات سئوشده فارسی، تگ‌های جستجوپذیر و یک کامنت پین‌شده برای گرفتن نظر مخاطب باشد.",
+      sound_pacing:
+        "شامل نقشه بالانس صدا (گوینده، موزیک، افکت‌ها به dB)، پیشنهاد سبک موزیک/BPM، ریتم کات‌ها و آرایه soundCues شامل ۴ تا ۱۰ افکت صوتی دقیق با زمان (بین 0 تا duration)، شناسه sfxId واقعی (whoosh, boom, bass_drop, cinematic_impact, dramatic_hit, riser, pop, badumtss, funny_boing, record_scratch, suspense, shutter, applause, typewriter, rewind, gasp_shock, victory_fanfare, heartbeat) و دلیل انتخاب باشد.",
+    };
+
+    try {
+      const systemPrompt = `تو «${meta.title}» در استودیوی هوش مصنوعی تدوینگر هستی.
+وظیفه تخصصی: ${roleSpecificRules[agent]}
+اگر پروفایل افراد حاضر ارسال شده باشد، خروجی را کاملاً متناسب با شخصیت، اخلاق، شوخی‌ها و لحن همان افراد شخصی‌سازی کن.
+فقط JSON معتبر با این ساختار برگردان:
+{
+  "title": "عنوان کوتاه نتیجه به فارسی",
+  "summary": "جمع‌بندی ۱ تا ۲ جمله‌ای فارسی",
+  "items": [
+    { "heading": "عنوان مورد", "tag": "برچسب کوتاه", "body": "متن دقیق و قابل استفاده" }
+  ],
+  "readyPrompt": "پرامپت آماده و کوتاه برای ارسال به تدوینگر AI (اختیاری)",
+  "soundCues": [
+    { "time": 0.2, "sfxId": "whoosh", "label": "ورود قلاب", "reason": "دلیل کوتاه" }
+  ]
+}`;
+
+      const userText = [
+        `نام پروژه: ${projectName}`,
+        `مدت ویدیو: ${Math.round(duration)} ثانیه | سبک: ${channelMode}`,
+        segments.length > 0 ? `بخش‌های تایم‌لاین: ${JSON.stringify(segments)}` : "",
+        castContext ? `پروفایل افراد حاضر:\n${castContext}` : "",
+        userPrompt ? `درخواست کاربر:\n${userPrompt}` : "درخواست کاربر: بهترین پیشنهاد حرفه‌ای را برای همین پروژه تولید کن.",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const rawJson = await runTextInteractionWithFallback(
+        ai,
+        systemPrompt,
+        userText,
+        REASONING_CANDIDATES,
+        true,
+        55_000
+      );
+      const parsed = safeParseJsonObject(rawJson) ?? {};
+      const result = sanitizeSpecialistResult(parsed, agent, duration);
+      res.json({ result });
+    } catch (err) {
+      console.error("[/api/ai-specialist]", err);
       const formatted = deps.formatApiError(err);
       res.status(formatted.status).json({ error: formatted.message });
     }

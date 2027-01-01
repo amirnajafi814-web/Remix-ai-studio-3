@@ -198,7 +198,7 @@ export function resolveEffectiveExportBitrates(params: {
   resolution: ExportResolution;
   fps: ExportFps;
   quality: ExportQuality;
-  codec?: "auto" | "h264" | "hevc";
+  codec?: "auto" | "h264" | "hevc" | "vp9" | "av1";
   mode?: "quality" | "target_size";
   targetSizeGb?: number;
   customVideoBitrateMbps?: number;

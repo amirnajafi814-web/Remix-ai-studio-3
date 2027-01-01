@@ -8,7 +8,7 @@ import {
 } from "./channelModes";
 
 describe("channelModes metadata", () => {
-  it("defines all 13 channel modes including general/random with required Persian content", () => {
+  it("defines all 14 channel modes including general/random and comedy with required Persian content", () => {
     const ids = CHANNEL_MODES.map((m) => m.id);
     assert.deepEqual(ids, [
       "general",
@@ -24,6 +24,7 @@ describe("channelModes metadata", () => {
       "tech",
       "horror",
       "cooking",
+      "comedy",
     ]);
 
     for (const mode of CHANNEL_MODES) {

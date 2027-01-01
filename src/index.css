@@ -169,6 +169,12 @@
     --studio-accent-warm: #EA580C;
     --studio-text: #FBF4ED;
     --studio-text-muted: #B8A79B;
+    --studio-scroll-track: #140F0D;
+    --studio-scroll-thumb: rgba(245, 178, 108, 0.34);
+    --studio-hero-gradient:
+      radial-gradient(62% 85% at 14% 0%, rgba(234, 88, 12, 0.34), transparent 64%),
+      radial-gradient(56% 80% at 88% 6%, rgba(190, 24, 93, 0.24), transparent 62%),
+      linear-gradient(180deg, #2B1710 0%, #1F120E 42%, #130E0C 82%, #0E0B0A 100%);
   }
 
   * {
@@ -181,9 +187,10 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0E0B0A;
-    color: #FBF4ED;
+    background-color: var(--studio-bg);
+    color: var(--studio-text);
     overflow: hidden;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   .font-mono-num {
@@ -193,20 +200,20 @@
     unicode-bidi: isolate;
   }
 
-  /* Custom warm high-visibility scrollbars for NLE panels */
+  /* Custom high-visibility scrollbars mapped to active app theme */
   ::-webkit-scrollbar {
     width: 7px;
     height: 7px;
   }
   ::-webkit-scrollbar-track {
-    background: rgba(20, 14, 12, 0.55);
+    background: var(--studio-scroll-track);
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(245, 178, 108, 0.32);
+    background: var(--studio-scroll-thumb);
     border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(245, 158, 11, 0.55);
+    background: var(--studio-accent);
   }
 
   .timeline-scroll::-webkit-scrollbar {
@@ -214,8 +221,8 @@
     height: 10px;
   }
   .timeline-scroll::-webkit-scrollbar-track {
-    background: #140F0D;
-    border-top: 1px solid rgba(255, 224, 194, 0.08);
+    background: var(--studio-scroll-track);
+    border-top: 1px solid var(--studio-border);
   }
   .timeline-scroll::-webkit-scrollbar-thumb {
     background: rgba(245, 158, 11, 0.45);
@@ -334,12 +341,537 @@ input[type="range"].studio-slider::-moz-range-thumb {
   }
 }
 .animate-view-in {
-  animation: viewIn 0.2s ease-out both;
+  animation: viewIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Studio panel & toolbar motion system (GPU-friendly, zero reflow jitter) */
+:root {
+  --studio-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --studio-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --studio-dur-open: 260ms;
+  --studio-dur-close: 190ms;
+}
+
+@layer components {
+  /* Horizontal side drawer collapse wrapper (RTL-aware, zero inner text reflow) */
+  .studio-drawer-shell {
+    display: grid;
+    grid-template-columns: 0fr;
+    visibility: hidden;
+    transition:
+      grid-template-columns var(--studio-dur-close) var(--studio-ease-in),
+      visibility 0s linear var(--studio-dur-close);
+  }
+  .studio-drawer-shell[data-state="open"] {
+    grid-template-columns: 1fr;
+    visibility: visible;
+    transition:
+      grid-template-columns var(--studio-dur-open) var(--studio-ease-out),
+      visibility 0s linear 0s;
+  }
+  .studio-drawer-inner {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+    transition:
+      transform var(--studio-dur-close) var(--studio-ease-in),
+      opacity 150ms ease;
+    will-change: transform, opacity;
+  }
+  .studio-drawer-shell[data-state="open"] .studio-drawer-inner {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      transform var(--studio-dur-open) var(--studio-ease-out),
+      opacity 200ms ease 40ms;
+  }
+
+  /* Vertical collapsible panel (inline toolbars, forms, popovers) */
+  .studio-collapse-y {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition:
+      grid-template-rows var(--studio-dur-close) var(--studio-ease-in),
+      visibility 0s linear var(--studio-dur-close);
+  }
+  .studio-collapse-y[data-state="open"] {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition:
+      grid-template-rows var(--studio-dur-open) var(--studio-ease-out),
+      visibility 0s linear 0s;
+  }
+  .studio-collapse-y-inner {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+    transition:
+      transform var(--studio-dur-close) var(--studio-ease-in),
+      opacity 140ms ease;
+  }
+  .studio-collapse-y[data-state="open"] .studio-collapse-y-inner {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      transform var(--studio-dur-open) var(--studio-ease-out),
+      opacity 200ms ease 35ms;
+  }
+
+  /* Mobile bottom sheet & AI overlay slide transition */
+  .studio-sheet-layer {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(0, 18px, 0);
+    transition:
+      transform var(--studio-dur-close) var(--studio-ease-in),
+      opacity 160ms ease,
+      visibility 0s linear var(--studio-dur-close);
+    will-change: transform, opacity;
+  }
+  .studio-sheet-layer[data-state="open"] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0);
+    transition:
+      transform var(--studio-dur-open) var(--studio-ease-out),
+      opacity 200ms ease,
+      visibility 0s linear 0s;
+  }
+
+  .studio-panel-enter {
+    animation: studioPanelEnter 190ms var(--studio-ease-out) both;
+  }
+
+  /* Crisp responsive button transition for rail & tool controls */
+  .studio-tool-btn {
+    transition:
+      background-color 150ms var(--studio-ease-out),
+      color 150ms var(--studio-ease-out),
+      box-shadow 180ms var(--studio-ease-out),
+      border-color 150ms var(--studio-ease-out),
+      transform 120ms var(--studio-ease-out);
+  }
+  .studio-tool-btn:active {
+    transform: scale(0.95);
+  }
+}
+
+/* Subtle content cross-fade when switching tabs/sub-tabs inside panels */
+@keyframes studioPanelEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }
+
+/* =====================================================================
+   Curated App Color Themes (Dark → Light) applied globally via CSS vars
+   ===================================================================== */
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0E0B0A\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0B0807\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0B0D11\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0D1016\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0A0807\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0A0D12\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#0F1219\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#110C0A\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#110D0B\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#11141B\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#120D0B\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#130E0C\] {
+  background-color: var(--studio-bg) !important;
+}
+
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#140F0D\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#150F0D\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#17110E\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#171210\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#18120F\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#19120E\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1A1310\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1A1411\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#16100E\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#16100D\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#161A22\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#161A23\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#171B24\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1B1410\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1B120C\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1C1410\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1D1511\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1D1512\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) [class*="bg-[#1D1512]"] {
+  background-color: var(--studio-surface) !important;
+}
+
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#211915\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#221812\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#221914\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#231A15\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#241812\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#241A15\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#241B17\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#271C17\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#2A1D16\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#31231C\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#36251C\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1B1310\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1F1713\],
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) .bg-\[\#1C1512\] {
+  background-color: var(--studio-surface-elevated) !important;
+}
+
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) header {
+  border-color: var(--studio-border) !important;
+}
+
+/* StylePickerModal atmospheric header & summary card adapt cleanly across dark & light themes */
+[data-style-modal-header="true"] {
+  background: radial-gradient(60% 100% at 90% 0%, rgba(245, 158, 11, 0.2), transparent 65%),
+    linear-gradient(180deg, #1E1410 0%, #150F0D 100%);
+}
+html[data-theme-tone="light"] [data-style-modal-header="true"] {
+  background: radial-gradient(60% 100% at 90% 0%, rgba(245, 158, 11, 0.16), transparent 65%),
+    linear-gradient(180deg, var(--studio-surface-elevated) 0%, var(--studio-surface) 100%) !important;
+  border-color: var(--studio-border) !important;
+}
+html[data-theme-tone="light"] [data-style-modal-summary="true"] {
+  background: linear-gradient(270deg, rgba(245, 158, 11, 0.12), var(--studio-surface)) !important;
+  border-color: var(--studio-border) !important;
+}
+
+/* Light themes (warm_cream & arctic_mist): crisp high-contrast ink & borders */
+html[data-theme-tone="light"] .text-\[\#FBF4ED\],
+html[data-theme-tone="light"] .text-white,
+html[data-theme-tone="light"] .text-slate-100,
+html[data-theme-tone="light"] .text-slate-200,
+html[data-theme-tone="light"] .text-stone-100,
+html[data-theme-tone="light"] .text-stone-200,
+html[data-theme-tone="light"] [class*="text-amber-50"],
+html[data-theme-tone="light"] [class*="text-amber-100"],
+html[data-theme-tone="light"] [class*="text-amber-200"],
+html[data-theme-tone="light"] [class*="text-sky-100"],
+html[data-theme-tone="light"] [class*="text-sky-200"],
+html[data-theme-tone="light"] [class*="text-emerald-100"],
+html[data-theme-tone="light"] [class*="text-emerald-200"],
+html[data-theme-tone="light"] [class*="text-rose-100"],
+html[data-theme-tone="light"] [class*="text-rose-200"],
+html[data-theme-tone="light"] [class*="text-indigo-100"],
+html[data-theme-tone="light"] [class*="text-white/"] {
+  color: var(--studio-text) !important;
+}
+
+/* In light themes, soften translucent dark hero card gradient so dark ink reads clearly */
+html[data-theme-tone="light"] [data-testid="home-new-project-btn"] {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(234, 88, 12, 0.14), var(--studio-surface)) !important;
+}
+html[data-theme-tone="light"] [data-testid="home-photo-vault-btn"] {
+  background-color: var(--studio-surface) !important;
+}
+html[data-theme-tone="light"] [data-testid="home-photo-vault-btn"] * {
+  color: var(--studio-text) !important;
+}
+
+/* Keep crisp white text inside intentionally dark saturated cards/badges */
+html[data-theme-tone="light"] #root .bg-\[\#D62839\],
+html[data-theme-tone="light"] #root .bg-\[\#D62839\] *,
+html[data-theme-tone="light"] #root .bg-indigo-600,
+html[data-theme-tone="light"] #root .bg-indigo-600 *,
+html[data-theme-tone="light"] #root .bg-emerald-600,
+html[data-theme-tone="light"] #root .bg-emerald-600 *,
+html[data-theme-tone="light"] #root .bg-rose-600,
+html[data-theme-tone="light"] #root .bg-rose-600 *,
+html[data-theme-tone="light"] #root .bg-red-600,
+html[data-theme-tone="light"] #root .bg-red-600 *,
+html[data-theme-tone="light"] #root [class*="from-[#4A1614]"],
+html[data-theme-tone="light"] #root [class*="from-[#4A1614]"] *,
+html[data-theme-tone="light"] #root [class*="from-[#2D1A12]"],
+html[data-theme-tone="light"] #root [class*="from-[#2D1A12]"] *,
+html[data-theme-tone="light"] #root [class*="from-[#2C1E14]"],
+html[data-theme-tone="light"] #root [class*="from-[#2C1E14]"] *,
+html[data-theme-tone="light"] #root [class*="from-[#26181A]"],
+html[data-theme-tone="light"] #root [class*="from-[#26181A]"] *,
+html[data-theme-tone="light"] #root [class*="bg-[#140D08]"],
+html[data-theme-tone="light"] #root [class*="bg-[#140D08]"] *,
+html[data-theme-tone="light"] #root [class*="bg-[#1E1511]"],
+html[data-theme-tone="light"] #root [class*="bg-[#1E1511]"] *,
+html[data-theme-tone="light"] #root [class*="bg-[#231712]"],
+html[data-theme-tone="light"] #root [class*="bg-[#231712]"] *,
+html[data-theme-tone="light"] #root [class*="bg-[#2B1B15]"],
+html[data-theme-tone="light"] #root [class*="bg-[#2B1B15]"] * {
+  color: #FBF4ED !important;
+}
+
+/* Force dark crisp text on WelcomeScreen & Studio light surfaces (even Tailwind /80 opacity classes) */
+html[data-theme-tone="light"] #root .text-\[\#FBF4ED\] {
+  color: var(--studio-text) !important;
+}
+/* Override back to white inside dark template cards since #root .from-... * has higher order */
+html[data-theme-tone="light"] #root [class*="from-[#4A1614]"] .text-\[\#FBF4ED\],
+html[data-theme-tone="light"] #root [class*="from-[#2D1A12]"] .text-\[\#FBF4ED\],
+html[data-theme-tone="light"] #root [class*="from-[#2C1E14]"] .text-\[\#FBF4ED\],
+html[data-theme-tone="light"] #root [class*="from-[#26181A]"] .text-\[\#FBF4ED\],
+html[data-theme-tone="light"] #root [class*="from-[#4A1614]"] p,
+html[data-theme-tone="light"] #root [class*="from-[#2D1A12]"] p,
+html[data-theme-tone="light"] #root [class*="from-[#2C1E14]"] p,
+html[data-theme-tone="light"] #root [class*="from-[#26181A]"] p,
+html[data-theme-tone="light"] #root [data-testid="video-preview-stage"] *,
+html[data-theme-tone="light"] #root .bg-\[\#D62839\] * {
+  color: #FBF4ED !important;
+}
+/* Dark amber pill text stays dark espresso inside amber gradient buttons */
+html[data-theme-tone="light"] #root [class*="from-amber-400"],
+html[data-theme-tone="light"] #root [class*="from-amber-400"] *,
+html[data-theme-tone="light"] #root [class*="from-amber-300"],
+html[data-theme-tone="light"] #root [class*="from-amber-300"] * {
+  color: #140D08 !important;
+}
+
+/* Keep light-theme dark ink on bright secondary tiles inside WelcomeScreen */
+html[data-theme-tone="light"] .bg-\[\#140F0D\]\/80,
+html[data-theme-tone="light"] .bg-\[\#1A1310\]\/90,
+html[data-theme-tone="light"] [class*="bg-[#211814]"] {
+  background-color: var(--studio-surface) !important;
+  color: var(--studio-text) !important;
+}
+
+/* Studio timeline light surface & crisp dark controls */
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"],
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] > div,
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] [class*="bg-[#110D0B]"],
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] [class*="bg-[#120D0B]"],
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] [class*="bg-[#140F0D]"],
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] [class*="bg-[#18120F]"],
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] [class*="bg-[#1A1411]"] {
+  background-color: var(--studio-surface) !important;
+  border-color: var(--studio-border) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] button,
+html[data-theme-tone="light"] #root [data-testid="desktop-bottom-dock"] span {
+  color: var(--studio-text);
+}
+
+html[data-theme-tone="light"] .text-slate-300,
+html[data-theme-tone="light"] .text-slate-400,
+html[data-theme-tone="light"] .text-slate-500,
+html[data-theme-tone="light"] .text-stone-300,
+html[data-theme-tone="light"] .text-stone-400 {
+  color: var(--studio-text-muted) !important;
+}
+
+html[data-theme-tone="light"] .text-amber-300,
+html[data-theme-tone="light"] .text-amber-300\/90,
+html[data-theme-tone="light"] .text-amber-400 {
+  color: #B45309 !important;
+}
+html[data-theme-tone="light"] .text-yellow-300 {
+  color: #A16207 !important;
+}
+html[data-theme-tone="light"] .text-orange-300,
+html[data-theme-tone="light"] .text-orange-400 {
+  color: #C2410C !important;
+}
+html[data-theme-tone="light"] .text-emerald-300,
+html[data-theme-tone="light"] .text-emerald-400 {
+  color: #047857 !important;
+}
+html[data-theme-tone="light"] .text-teal-300 {
+  color: #0F766E !important;
+}
+html[data-theme-tone="light"] .text-rose-300 {
+  color: #BE123C !important;
+}
+html[data-theme-tone="light"] .text-sky-300 {
+  color: #0369A1 !important;
+}
+
+html[data-theme-tone="light"] [class*="border-white/"],
+html[data-theme-tone="light"] [class*="border-amber-200/"] {
+  border-color: var(--studio-border) !important;
+}
+
+html[data-theme-tone="light"] .bg-white\/\[0\.04\],
+html[data-theme-tone="light"] .bg-white\/\[0\.05\],
+html[data-theme-tone="light"] .bg-white\/\[0\.06\],
+html[data-theme-tone="light"] .bg-white\/\[0\.07\],
+html[data-theme-tone="light"] .bg-white\/\[0\.08\],
+html[data-theme-tone="light"] .bg-white\/\[0\.09\],
+html[data-theme-tone="light"] .bg-amber-100\/\[0\.04\],
+html[data-theme-tone="light"] .bg-amber-100\/\[0\.06\],
+html[data-theme-tone="light"] .bg-amber-100\/\[0\.08\] {
+  background-color: rgba(15, 23, 42, 0.055) !important;
+}
+
+html[data-theme-tone="light"] .hover\:bg-white\/\[0\.08\]:hover,
+html[data-theme-tone="light"] .hover\:bg-white\/\[0\.1\]:hover,
+html[data-theme-tone="light"] .hover\:bg-white\/\[0\.12\]:hover,
+html[data-theme-tone="light"] .hover\:bg-white\/\[0\.14\]:hover,
+html[data-theme-tone="light"] .hover\:bg-white\/\[0\.15\]:hover,
+html[data-theme-tone="light"] .hover\:bg-white\/\[0\.16\]:hover {
+  background-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html[data-theme-tone="light"] input,
+html[data-theme-tone="light"] textarea,
+html[data-theme-tone="light"] select {
+  background-color: var(--studio-surface) !important;
+  color: var(--studio-text) !important;
+  border-color: var(--studio-border) !important;
+}
+
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) [data-studio-hero="true"] {
+  background: var(--studio-hero-gradient) !important;
+}
+
+/* Keep video canvas preview frame crisp & dark so footage colors never wash out */
+html[data-theme-tone="light"] [data-testid="video-preview-stage"] {
+  background-color: #111318 !important;
+}
+html[data-theme-tone="light"] [data-testid="video-preview-stage"] .text-white,
+html[data-theme-tone="light"] [data-testid="video-preview-stage"] .text-amber-100 {
+  color: #FBF4ED !important;
+}
+
+/* Keep timeline clip bar readable & warm in light themes */
+html[data-theme-tone="light"] [data-testid="desktop-bottom-dock"] .bg-\[\#120D0B\],
+html[data-theme-tone="light"] [data-testid="desktop-bottom-dock"] .bg-\[\#140F0D\],
+html[data-theme-tone="light"] [data-testid="desktop-bottom-dock"] .bg-\[\#110D0B\] {
+  background-color: var(--studio-surface) !important;
+}
+html[data-theme-tone="light"] [data-testid="desktop-bottom-dock"] .text-white,
+html[data-theme-tone="light"] [data-testid="desktop-bottom-dock"] .text-amber-100 {
+  color: var(--studio-text) !important;
+}
+/* Timeline clip segments stay dark espresso with white text for clear NLE contrast */
+html[data-theme-tone="light"] #root .bg-\[\#3A2416\],
+html[data-theme-tone="light"] #root .bg-\[\#3A2416\] *,
+html[data-theme-tone="light"] #root .bg-\[\#2B1C14\],
+html[data-theme-tone="light"] #root .bg-\[\#2B1C14\] *,
+html[data-theme-tone="light"] #root [class*="from-[#5C3418]"],
+html[data-theme-tone="light"] #root [class*="from-[#5C3418]"] * {
+  color: #FBF4ED !important;
+}
+/* Crisp light-mode tints for AI mode banner & history button */
+html[data-theme-tone="light"] #root [data-testid="ai-mode-indicator"] {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+  border-color: rgba(5, 150, 105, 0.28) !important;
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-history-btn"] {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(5, 150, 105, 0.3) !important;
+  color: #047857 !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-history-btn"] * {
+  color: #047857 !important;
+}
+/* Active studio perf/proxy toolbar & pills keep clean contrast in light mode */
+html[data-app-theme]:not([data-app-theme="amber_espresso"]) #root [data-testid="studio-perf-proxy-bar"] {
+  background-color: var(--studio-surface) !important;
+  border-color: var(--studio-border) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-btn"] {
+  background-color: var(--studio-surface-elevated) !important;
+  border-color: var(--studio-border) !important;
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-btn"][aria-expanded="true"] {
+  background: linear-gradient(to left, #FBBF24, #F97316) !important;
+  border-color: #D97706 !important;
+  color: #140D08 !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] > .studio-collapse-y-inner > div {
+  background-color: var(--studio-surface-elevated) !important;
+  border-color: var(--studio-border) !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14) !important;
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="bg-[#1A1310]"],
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="bg-[#120D0B]"],
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="bg-white/[0.06]"] {
+  background-color: var(--studio-surface) !important;
+  border-color: var(--studio-border) !important;
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [data-testid="studio-proxy-toggle-btn"] {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(217, 119, 6, 0.4) !important;
+  color: #92400E !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [data-testid="studio-proxy-build-btn"] {
+  background-color: #FFFFFF !important;
+  border-color: var(--studio-border) !important;
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] button.from-amber-400 {
+  background: linear-gradient(to left, #FBBF24, #F97316) !important;
+  color: #140D08 !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="text-amber-100"],
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="text-amber-200"] {
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="text-amber-300"],
+html[data-theme-tone="light"] #root [data-testid="studio-proxy-menu-panel"] [class*="text-amber-400"] {
+  color: #B45309 !important;
+}
+html[data-theme-tone="light"] #root [data-testid="timeline-duration-summary-pill"] {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(5, 150, 105, 0.28) !important;
+  color: #047857 !important;
+}
+html[data-theme-tone="light"] #root [data-testid="timeline-duration-summary-pill"] .text-rose-300 {
+  color: #BE123C !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-guide-modal"] [data-testid^="guide-tab-"].from-amber-400,
+html[data-theme-tone="light"] #root [data-testid="pwa-install-modal"] [data-testid^="install-tab-"].bg-amber-400 {
+  color: #140D08 !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-guide-modal"] [class*="bg-emerald-500/10"],
+html[data-theme-tone="light"] #root [data-testid="pwa-install-modal"] [class*="bg-emerald-500/10"] {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+  color: var(--studio-text) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-aspect-ratio-bar"] {
+  background-color: var(--studio-surface-elevated) !important;
+  border-color: var(--studio-border) !important;
+}
+html[data-theme-tone="light"] #root [data-testid="studio-aspect-ratio-bar"] button.bg-amber-400 {
+  background-color: #F59E0B !important;
+  color: #140D08 !important;
+}
+/* Ensure WelcomeScreen tool icons & badges remain bold and readable without washing out video preview or dark template cards */
+html[data-theme-tone="light"] .bg-black\/35:not([data-testid="video-preview-stage"] *):not([class*="from-[#4A1614]"] *):not([class*="from-[#2D1A12]"] *):not([class*="from-[#2C1E14]"] *):not([class*="from-[#26181A]"] *),
+html[data-theme-tone="light"] .bg-black\/40:not([data-testid="video-preview-stage"] *):not([class*="from-[#4A1614]"] *):not([class*="from-[#2D1A12]"] *):not([class*="from-[#2C1E14]"] *):not([class*="from-[#26181A]"] *),
+html[data-theme-tone="light"] .bg-black\/45:not([data-testid="video-preview-stage"] *):not([class*="from-[#4A1614]"] *):not([class*="from-[#2D1A12]"] *):not([class*="from-[#2C1E14]"] *):not([class*="from-[#26181A]"] *),
+html[data-theme-tone="light"] .bg-black\/50:not([data-testid="video-preview-stage"] *):not([class*="from-[#4A1614]"] *):not([class*="from-[#2D1A12]"] *):not([class*="from-[#2C1E14]"] *):not([class*="from-[#26181A]"] *) {
+  background-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Keep dark-gradient Motion & Shorts hero launchers legible in light themes */
+html[data-theme-tone="light"] #root [data-hero-launcher="true"] p:first-child {
+  color: #FBF4ED !important;
+}
+html[data-theme-tone="light"] #root [data-hero-launcher="true"] p:last-child {
+  color: rgba(254, 243, 199, 0.78) !important;
+}
+html[data-theme-tone="light"] #root [data-hero-launcher="true"] svg {
+  color: #FBBF24 !important;
+}
+
+

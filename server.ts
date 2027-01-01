@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { fileURLToPath } from "url";
 import { GoogleGenAI } from "@google/genai";
 import {
@@ -21,6 +22,12 @@ import {
   createInteractionWithFallback,
   registerTadvinBinRoutes,
 } from "./server/tadvinbinRoutes.ts";
+import {
+  buildOfflineContentScenario,
+  getTechniqueById,
+  parseScriptToMotionScenes,
+} from "./src/utils/contentStudio.ts";
+import type { SfxId, TransitionId } from "./src/types/editor.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -264,6 +271,16 @@ const AVAILABLE_MEMES = [
   "stk_heart",
   "stk_money",
   "stk_star",
+  "sh_fa_stop",
+  "sh_fa_plot_twist",
+  "sh_fa_secret",
+  "sh_fa_legend",
+  "sh_fa_mistake",
+  "sh_en_hold_up",
+  "sh_en_wait_what",
+  "sh_en_boom_fact",
+  "sh_en_real_talk",
+  "sh_en_ratio",
 ];
 
 const AVAILABLE_TEXT_STYLES = [
@@ -923,7 +940,65 @@ async function callGeminiWithRetry<T>(
 
 async function createServer() {
   const app = express();
+  app.disable("x-powered-by");
+
+  // Zero-dependency gzip compression for text/JS/CSS/JSON/SVG responses (>1 KB)
+  app.use((req, res, next) => {
+    const accept = String(req.headers["accept-encoding"] || "");
+    if (!/\bgzip\b/i.test(accept) || req.method === "HEAD") {
+      next();
+      return;
+    }
+    const origSend = res.send.bind(res);
+    res.send = (body: unknown) => {
+      if (
+        res.headersSent ||
+        res.getHeader("Content-Encoding") ||
+        (typeof body !== "string" && !Buffer.isBuffer(body))
+      ) {
+        return origSend(body);
+      }
+      const rawBuf = Buffer.isBuffer(body) ? body : Buffer.from(body, "utf8");
+      const contentType = String(res.getHeader("Content-Type") || "");
+      const isCompressible =
+        rawBuf.length >= 1024 &&
+        /text\/|javascript|json|svg|xml|manifest/i.test(contentType || (typeof body === "string" ? "text/plain" : ""));
+      if (!isCompressible) {
+        return origSend(body);
+      }
+      try {
+        const gz = zlib.gzipSync(rawBuf, { level: 5 });
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Length", String(gz.length));
+        return origSend(gz);
+      } catch {
+        return origSend(body);
+      }
+    };
+    next();
+  });
+
   app.use(express.json({ limit: "20mb" }));
+
+  // Bounded in-memory AI response cache (8 min TTL, max 64 entries) for instant repeat generations
+  const aiFastCache = new Map<string, { expiresAt: number; payload: unknown }>();
+  const getCachedAi = (key: string): unknown | null => {
+    const hit = aiFastCache.get(key);
+    if (!hit) return null;
+    if (Date.now() > hit.expiresAt) {
+      aiFastCache.delete(key);
+      return null;
+    }
+    return hit.payload;
+  };
+  const setCachedAi = (key: string, payload: unknown, ttlMs = 8 * 60_000) => {
+    if (aiFastCache.size >= 64) {
+      const oldestKey = aiFastCache.keys().next().value;
+      if (oldestKey) aiFastCache.delete(oldestKey);
+    }
+    aiFastCache.set(key, { expiresAt: Date.now() + ttlMs, payload });
+  };
 
   const sendAiHealth = (_req: express.Request, res: express.Response) => {
     const key = process.env.GEMINI_API_KEY;
@@ -946,6 +1021,8 @@ async function createServer() {
         "/api/suggest-images",
         "/api/generate-image",
         "/api/ai-shorts",
+        "/api/ai-motion-graphics",
+        "/api/ai-content-studio",
         "/api/ai-hook-retention",
         "/api/youtube/metadata",
         "/api/youtube/analyze",
@@ -2086,8 +2163,12 @@ ${isShortTarget ? "توجه ویژه: این یک ویدیوی کوتاه/رند
       const count = Math.max(2, Math.min(6, Math.round(Number(body.count) || 4)));
       const minDur = Math.max(8, Math.min(45, Number(body.minDurationSec) || 15));
       const maxDur = Math.max(minDur + 5, Math.min(90, Number(body.maxDurationSec) || 55));
+      const topic =
+        typeof body.topic === "string" ? body.topic.trim().slice(0, 200) : "";
+      const description =
+        typeof body.description === "string" ? body.description.trim().slice(0, 2000) : "";
       const customPrompt =
-        typeof body.customPrompt === "string" ? body.customPrompt.trim().slice(0, 600) : "";
+        typeof body.customPrompt === "string" ? body.customPrompt.trim().slice(0, 1200) : "";
       const preferredHook =
         typeof body.preferredHook === "string" ? body.preferredHook.trim().slice(0, 200) : "";
       const segmentsSummary = Array.isArray(body.segments)
@@ -2121,13 +2202,15 @@ ${isShortTarget ? "توجه ویژه: این یک ویدیوی کوتاه/رند
         }
       }
 
-      const instruction = `تو تدوینگر حرفه‌ای YouTube Shorts برای کانال‌های فارسی هستی.
+      const instruction = `تو تدوینگر حرفه‌ای YouTube Shorts و Reels برای کانال‌های فارسی هستی.
 سبک کانال: ${channelMode} — ${channelHint}
 مدت کل ویدیو: ${duration.toFixed(1)} ثانیه
 تعداد شورتز درخواستی: ${count} ایده متفاوت (خنده‌دار، هیجانی، بهترین واکنش، پیچش غیرمنتظره، دیالوگ طلایی)
 بازه مدت هر شورت: بین ${minDur} تا ${maxDur} ثانیه
+${topic ? `موضوع اصلی ویدیو: «${topic}»` : ""}
+${description ? `توضیحات کاربر درباره محتوا و حال‌وهوا:\n${description}` : ""}
 ${preferredHook ? `قلاب منتخب کاربر از استودیوی Hook & Retention (در شورت اول/مرتبط لحاظ کن): «${preferredHook}»` : ""}
-${customPrompt ? `توضیحات تکمیلی کاربر: ${customPrompt}` : ""}
+${customPrompt ? `دستور تکمیلی کاربر: ${customPrompt}` : ""}
 
 ساختار فعلی پلان‌های تایم‌لاین:
 ${JSON.stringify(segmentsSummary)}
@@ -2136,11 +2219,13 @@ ${JSON.stringify(segmentsSummary)}
 ${JSON.stringify(subtitlesSummary)}
 
 قوانین مهم:
-- خروجی کاملاً فارسی، طبیعی، انسانی و واقعی بر اساس محتوای موجود باشد؛ از وعده‌های کلیک‌بیت دروغین پرهیز کن.
+- خروجی کاملاً فارسی، طبیعی، انسانی و واقعی بر اساس موضوع و محتوای موجود باشد؛ از وعده‌های کلیک‌بیت دروغین پرهیز کن.
 - همه بازه‌های start و end حتماً بین 0 و ${duration.toFixed(1)} باشند.
-- از زیاده‌روی در میم و افکت پرهیز کن (فقط ۲ تا ۳ نقطه کلیدی در هر شورت).
-- فقط از memeId های مجاز (${AVAILABLE_MEMES.slice(0, 28).join(", ")}) و sfxId های مجاز (${AVAILABLE_SFX.join(", ")}) استفاده کن.
-- estimatedScore یک امتیاز تخمینی منطقی بین 55 تا 95 باشد (واقع‌بینانه، نه همیشه ۹۹).`;
+- از میم‌های جدید و وایرال شورتز (sh_fa_stop, sh_fa_plot_twist, sh_fa_secret, sh_fa_legend, sh_fa_mistake, sh_en_hold_up, sh_en_wait_what, sh_en_boom_fact, sh_en_real_talk, sh_en_ratio) در کنار میم‌های محبوب دیگر به شکل هوشمند استفاده کن (۲ تا ۴ میم در هر شورت).
+- برای هر شورت از ترنزیشن‌های مدرن (zoom_punch, whip_left, whip_right, neon_sweep, flash_cut, glitch, bokeh_fade, fire_line, blur_cross, rgb_warp) در آرایه transitions استفاده کن.
+- برای هر caption استایل کامل بده: style (bold_pop/neon_glow/gradient_pop/glass_card/text_3d/comic_burst/breaking_news)، customColor (hex ۶ رقمی پرکنتراست متناسب با حال‌وهوا)، fontFamily (Lalezar/Vazirmatn/Sahel/Changa/Baloo Bhaijaan 2/Readex Pro)، scale (0.9 تا 1.45)، animIn (elastic_pop/whip_zoom/glitch_flash/bounce/pop/word_by_word) و animOut (fade).
+- فقط از memeId های مجاز (${AVAILABLE_MEMES.join(", ")}) و sfxId های مجاز (${AVAILABLE_SFX.join(", ")}) استفاده کن.
+- estimatedScore یک امتیاز تخمینی منطقی بین 55 تا 95 باشد.`;
 
       contentBlocks.push({ type: "text", text: instruction });
 
@@ -2161,10 +2246,11 @@ ${JSON.stringify(subtitlesSummary)}
       "cropFocusY": 0.45,
       "musicMood": "پرانرژی / طنز / دراماتیک",
       "estimatedScore": 78,
-      "cuts": [{"start":0,"end":15,"label":"برش","speed":1,"effect":"none","zoomLevel":1,"freezeFrame":false,"cameraMode":"normal"}],
-      "captions": [{"timeOffset":0,"duration":3,"text":"متن کوتاه"}],
-      "memes": [{"timeOffset":4,"duration":2,"memeId":"shocked_cat","caption":"کپشن"}],
-      "sfx": [{"timeOffset":0.2,"sfxId":"whoosh","label":"افکت"}]
+      "cuts": [{"start":0,"end":15,"label":"برش","speed":1,"effect":"punch_in","zoomLevel":1.08,"freezeFrame":false,"cameraMode":"normal"}],
+      "captions": [{"timeOffset":0,"duration":2.6,"text":"متن کوتاه","style":"bold_pop","customColor":"#FBBF24","fontFamily":"Lalezar","scale":1.2,"animIn":"elastic_pop","animOut":"fade"}],
+      "memes": [{"timeOffset":4,"duration":1.8,"memeId":"sh_fa_stop","caption":"این تیکه مهمه!"}],
+      "sfx": [{"timeOffset":0.2,"sfxId":"whoosh","label":"ووش ورود"}],
+      "transitions": [{"timeOffset":5,"transition":"zoom_punch","label":"زوم پانچ"}]
     }
   ]
 }`;
@@ -2413,6 +2499,12 @@ ${JSON.stringify(subtitlesSummary)}
         ? String(body.channelMode)
         : "general";
       const channelHint = CHANNEL_MODE_HINTS[channelMode] || CHANNEL_MODE_HINTS.general;
+      const mgTopic =
+        typeof body.topic === "string" ? body.topic.trim().slice(0, 220) : "";
+      const mgDescription =
+        typeof body.description === "string" ? body.description.trim().slice(0, 4000) : "";
+      const viralStyleName =
+        typeof body.viralStyleName === "string" ? body.viralStyleName.trim().slice(0, 120) : "";
       const userPrompt =
         typeof body.prompt === "string" && body.prompt.trim()
           ? body.prompt.trim().slice(0, 12000)
@@ -2444,6 +2536,9 @@ ${JSON.stringify(subtitlesSummary)}
 
       const instruction = `تو کارگردان موشن‌گرافیک و تدوینگر حرفه‌ای شورتز، ریلز و یوتیوب فارسی هستی.
 سبک موشن‌گرافیک: ${styleConfig.label} — ${styleConfig.shortDesc}
+${viralStyleName ? `سبک بصری وایرال منتخب: ${viralStyleName}` : ""}
+${mgTopic ? `موضوع اصلی ویدیو: «${mgTopic}»` : ""}
+${mgDescription ? `توضیحات و سناریوی کاربر:\n${mgDescription}` : ""}
 سبک محتوا: ${channelHint}
 مدت کل ویدیو: ${videoDuration.toFixed(1)} ثانیه (حداقل ${Math.max(4, Math.min(18, Math.round(videoDuration / 8)))} لحظه گرافیکی جذاب بچین تا ویدیو زنده، پویا و مثل شورت ویدیوهای وایرال باشد)
 شدت افکت‌ها: ${Math.round(intensity * 100)}%
@@ -2459,7 +2554,7 @@ ${userPrompt}
 
 قوانین دقیق:
 - تمام تایم‌ها بین 0 و ${videoDuration.toFixed(1)} باشند.
-- متن‌ها کوتاه، فارسی، پرانرژی و خوانا باشند (۲ تا ۵ کلمه).
+- متن‌ها باید دقیقاً مرتبط با موضوع و توضیحات کاربر، کوتاه، فارسی، پرانرژی و خوانا باشند (۲ تا ۶ کلمه).
 - برای هر textOverlay از animIn خلاقانه مثل elastic_pop، whip_zoom، glitch_flash، typewriter، word_by_word، combo_epic، flip_3d، stamp_drop و فونت فارسی مناسب (Lalezar، Vazirmatn، Sahel، Changa، Baloo Bhaijaan 2، Amiri، Readex Pro) استفاده کن.
 - فقط از شناسه‌های مجاز استفاده کن:
   * text style: ${Array.from(ALLOWED_EXTENDED_TEXT_STYLES_SET).join(", ")}
@@ -2528,6 +2623,206 @@ ${userPrompt}
     }
   });
 
+  app.post("/api/ai-content-studio", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const techniqueId = String(body.techniqueId || "reels_top5").slice(0, 64);
+      const technique = getTechniqueById(techniqueId);
+      const topic = typeof body.topic === "string" ? body.topic.trim().slice(0, 180) : "";
+      const description =
+        typeof body.description === "string" ? body.description.trim().slice(0, 3000) : "";
+      const productName =
+        typeof body.productName === "string" ? body.productName.trim().slice(0, 120) : "";
+      const brandName =
+        typeof body.brandName === "string" ? body.brandName.trim().slice(0, 80) : "";
+      const audience =
+        typeof body.audience === "string" ? body.audience.trim().slice(0, 160) : "";
+      const language = body.language === "en" ? "en" : "fa";
+      const creativity = Math.max(0.2, Math.min(1, Number(body.creativity) || 0.7));
+      const bulkCount = Math.max(1, Math.min(3, Math.round(Number(body.bulkCount) || 1)));
+      const durationSec = Math.max(12, Math.min(120, Math.round(Number(body.durationSec) || 30)));
+
+      if (!topic && !productName && !description) {
+        res.status(400).json({
+          error: "لطفاً موضوع، نام محصول یا توضیحات دلخواه را وارد کنید.",
+        });
+        return;
+      }
+
+      const contentCacheKey = JSON.stringify([
+        "cs",
+        techniqueId,
+        topic,
+        description.slice(0, 300),
+        productName,
+        brandName,
+        audience,
+        language,
+        creativity,
+        bulkCount,
+        durationSec,
+      ]);
+      const cachedScenario = getCachedAi(contentCacheKey);
+      if (cachedScenario) {
+        res.json(cachedScenario);
+        return;
+      }
+
+      if (!process.env.GEMINI_API_KEY) {
+        res.json(
+          buildOfflineContentScenario({
+            techniqueId,
+            topic,
+            description,
+            productName,
+            brandName,
+            audience,
+            language,
+            creativity,
+            bulkCount,
+            durationSec,
+          })
+        );
+        return;
+      }
+
+      const langLabel = language === "en" ? "English" : "فارسی محاوره‌ای روان و حرفه‌ای";
+      const userPrompt = `تو متخصص ارشد تولید محتوای وایرال، سناریونویسی ریلز و کمپین‌های وارم‌آپ هستی.
+تکنیک انتخابی: ${technique.title} (${technique.shortCode})
+هدف تکنیک: ${technique.desc}
+راهنمای ساختاری: ${technique.promptHint}
+موضوع: ${topic || productName || "نامشخص"}
+${productName ? `نام محصول/خدمت: ${productName}` : ""}
+${brandName ? `نام برند/پیج: ${brandName}` : ""}
+${audience ? `مخاطب هدف: ${audience}` : ""}
+${description ? `توضیحات دلخواه کاربر:\n${description}` : ""}
+زبان خروجی: ${langLabel}
+میزان خلاقیت: ${Math.round(creativity * 100)}%
+تعداد سناریو: ${bulkCount}
+مدت ویدیو برای ۶ سکانس موشن‌گرافیک: ${durationSec} ثانیه
+
+یک سناریوی بسیار جذاب، کاربردی، بدون شعار و آماده ضبط/اجرا بساز. هم متن کامل قابل‌ویرایش در items تولید کن و هم دقیقا ۶ سکانس کوتاه و کوبنده در scenes بساز تا مستقیم روی پیش‌نمایش انیمیشن وایرال استودیو نمایش داده شود.`;
+
+      const systemInstruction = `فقط یک شیء JSON معتبر بدون markdown برگردان:
+{
+  "summary": "خلاصه ۱ جمله‌ای",
+  "items": [
+    {
+      "title": "عنوان جذاب",
+      "body": "متن سناریو خط‌به‌خط با قلاب، بدنه و دیالوگ",
+      "cta": "دعوت به اقدام"
+    }
+  ],
+  "scenes": [
+    {
+      "kicker": "تیتر مقدماتی کوتاه بالای تصویر",
+      "headline": "تیتر اصلی کوبنده حداکثر ۵ کلمه",
+      "caption": "توضیح کوتاه پایین کادر",
+      "durationSec": 5,
+      "calloutNumber": "1",
+      "sfxId": "whoosh",
+      "transition": "zoom_punch"
+    }
+  ]
+}`;
+
+      const { interaction } = await createInteractionWithFallback(ai, {
+        label: "ai-content-studio",
+        candidates: STUDIO_FAST_CANDIDATES,
+        system_instruction: systemInstruction,
+        input: [{ type: "text", text: userPrompt }],
+        timeoutMs: 60_000,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+        },
+      });
+
+      const parsed = safeParseJsonObject(interaction.output_text);
+      if (!parsed) {
+        throw new Error("پاسخ معتبری از مدل دریافت نشد.");
+      }
+
+      const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+      const items = rawItems
+        .slice(0, bulkCount)
+        .map((it: unknown, idx: number) => {
+          const obj = (it || {}) as Record<string, unknown>;
+          return {
+            title: String(obj.title || `${technique.shortCode} #${idx + 1}`).slice(0, 120),
+            body: String(obj.body || "").slice(0, 6000),
+            cta: String(obj.cta || "").slice(0, 320),
+          };
+        })
+        .filter((it) => it.body.trim().length > 0);
+
+      const formattedScript =
+        items.length > 0
+          ? items
+              .map((it) => `=== ${it.title} ===\n\n${it.body}\n\nCTA: ${it.cta}`)
+              .join("\n\n--------------------------------\n\n")
+          : String(parsed.formattedScript || "");
+
+      const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes : [];
+      const perScene = Number((durationSec / 6).toFixed(1));
+      const cleanScenes =
+        rawScenes.length >= 4
+          ? rawScenes.slice(0, 8).map((s: unknown, idx: number) => {
+              const obj = (s || {}) as Record<string, unknown>;
+              const sfxRaw = String(obj.sfxId || "pop");
+              const trRaw = String(obj.transition || "zoom_punch");
+              return {
+                id: `sc-${idx + 1}`,
+                kicker: String(obj.kicker || `بخش ${idx + 1}`).slice(0, 60),
+                headline: String(obj.headline || topic || `تیتر ${idx + 1}`).slice(0, 60),
+                caption: String(obj.caption || "").slice(0, 110),
+                durationSec: Math.max(1.5, Math.min(20, Number(obj.durationSec) || perScene)),
+                calloutNumber: obj.calloutNumber ? String(obj.calloutNumber).slice(0, 8) : String(idx + 1),
+                sfxId: (AVAILABLE_SFX.includes(sfxRaw) ? sfxRaw : "pop") as SfxId,
+                transition: (AVAILABLE_TRANSITIONS.includes(trRaw)
+                  ? trRaw
+                  : "zoom_punch") as TransitionId,
+              };
+            })
+          : parseScriptToMotionScenes(formattedScript, {
+              topic,
+              productName,
+              technique,
+              durationSec,
+            });
+
+      const scenarioResponse = {
+        summary: String(
+          parsed.summary ||
+            `${items.length || 1} سناریو با تکنیک ${technique.shortCode} آماده شد.`
+        ).slice(0, 260),
+        formattedScript,
+        items:
+          items.length > 0
+            ? items
+            : [
+                {
+                  title: `${technique.shortCode} — ${topic || productName}`,
+                  body: formattedScript,
+                  cta: "",
+                },
+              ],
+        scenes: cleanScenes,
+        source: "cloud",
+      };
+      setCachedAi(contentCacheKey, scenarioResponse);
+      res.json(scenarioResponse);
+    } catch (error: unknown) {
+      const errObj = error as { status?: number; message?: string };
+      const status = typeof errObj?.status === "number" ? errObj.status : 500;
+      const msg = errObj?.message || "خطا در تولید سناریو.";
+      console.error("[/api/ai-content-studio error]", status, msg);
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: mapFriendlyAiError(status, msg, "استودیوی سناریو و محتوا"),
+      });
+    }
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
@@ -2540,6 +2835,7 @@ ${userPrompt}
       express.static(distDir, {
         setHeaders: (res, filePath) => {
           const base = path.basename(filePath).toLowerCase();
+          const normPath = filePath.replace(/\\/g, "/");
           if (base.endsWith(".webmanifest")) {
             res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
             res.setHeader("Cache-Control", "no-cache");
@@ -2549,6 +2845,12 @@ ${userPrompt}
             res.setHeader("Cache-Control", "no-cache");
           } else if (base.endsWith(".html")) {
             res.setHeader("Cache-Control", "no-cache");
+          } else if (
+            normPath.includes("/assets/") &&
+            !normPath.includes("/aistudio/") &&
+            /\.(?:js|css|woff2?)$/i.test(base)
+          ) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           }
         },
       })
@@ -2575,10 +2877,34 @@ ${userPrompt}
     });
   }
 
+  // Global Express JSON error middleware so unexpected errors never crash or return raw HTML stack traces
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      console.error("[Express Error]", req.method, req.path, err);
+      if (res.headersSent) return;
+      res.status(500).json({
+        error: "خطای داخلی موقت در سرور رخ داد. لطفاً دوباره تلاش کنید.",
+      });
+    }
+  );
+
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Tadvingar studio server listening on http://localhost:${PORT}`);
   });
 }
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[Process unhandledRejection]", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Process uncaughtException]", err);
+});
 
 createServer().catch((err) => {
   console.error("Failed to start server:", err);

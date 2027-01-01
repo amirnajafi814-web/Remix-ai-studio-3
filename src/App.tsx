@@ -45,10 +45,27 @@ import {
   type SidebarTab,
   type ToolSubTab,
 } from "./components/LibrarySidebar";
+import { hasUnseenGuideUpdate } from "./data/appGuideData";
+import {
+  loadSavedAppTheme,
+  saveAndApplyAppTheme,
+  type AppThemeId,
+} from "./data/appThemes";
+import { PWAUpdateBanner } from "./components/PWAUpdateBanner";
 import { SegmentsManager } from "./components/SegmentsManager";
 import { TopBar } from "./components/TopBar";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 
+const StudioGuideModal = lazy(() =>
+  import("./components/StudioGuideModal").then((m) => ({
+    default: m.StudioGuideModal,
+  }))
+);
+const StylePickerModal = lazy(() =>
+  import("./components/StylePickerModal").then((m) => ({
+    default: m.StylePickerModal,
+  }))
+);
 const AccountModal = lazy(() =>
   import("./components/AccountModal").then((m) => ({ default: m.AccountModal }))
 );
@@ -143,6 +160,11 @@ import { createAevfxClip } from "./utils/aevfxEngine";
 import { postAiJson } from "./utils/aiClient";
 import { renderCompositeFrame } from "./utils/canvasRenderer";
 import { loadCloudProject, saveCloudProject } from "./utils/cloudProjects";
+import {
+  buildModeUrl,
+  resolveAppRuntimeMode,
+  type AppRuntimeMode,
+} from "./utils/appMode";
 import {
   mergeMotionGraphicsIntoState,
   type MotionGraphicsPlan,
@@ -344,6 +366,36 @@ export default function App() {
   const [desktopDrawerTab, setDesktopDrawerTab] = useState<DrawerTab | null>(null);
   const [desktopRailKey, setDesktopRailKey] = useState<string | null>(null);
   const [aiDrawerSubTab, setAiDrawerSubTab] = useState<AiSubTab>("ai");
+  const [appThemeId, setAppThemeId] = useState<AppThemeId>(() => loadSavedAppTheme());
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [hasGuideUpdate, setHasGuideUpdate] = useState<boolean>(() => hasUnseenGuideUpdate());
+  const [stylePickerOpen, setStylePickerOpen] = useState(false);
+  const handleChangeAppTheme = useCallback((nextTheme: AppThemeId) => {
+    setAppThemeId(nextTheme);
+    saveAndApplyAppTheme(nextTheme);
+  }, []);
+  useEffect(() => {
+    saveAndApplyAppTheme(appThemeId);
+  }, [appThemeId]);
+  const [runtimeMode, setRuntimeMode] = useState<AppRuntimeMode>(() =>
+    typeof window !== "undefined" ? resolveAppRuntimeMode(window.location.search) : "online"
+  );
+  const handleSwitchRuntimeMode = (nextMode: AppRuntimeMode) => {
+    setRuntimeMode(nextMode);
+    if (typeof window !== "undefined") {
+      const nextUrl = buildModeUrl(window.location.href, nextMode);
+      try {
+        window.history.replaceState({}, "", nextUrl);
+      } catch {
+        // ignore history error
+      }
+    }
+    showToast(
+      nextMode === "offline"
+        ? "نسخه بکاپ آفلاین فعال شد (موتور هوش مصنوعی محلی روی دستگاه)."
+        : "نسخه اصلی آنلاین فعال شد."
+    );
+  };
   const [requestedToolSubTab, setRequestedToolSubTab] = useState<ToolSubTab | null>(null);
   const [mobileMode, setMobileMode] = useState<"edit" | "ai" | "tadvinbin">("edit");
   const [desktopWorkspaceMode, setDesktopWorkspaceMode] = useState<"editor" | "tadvinbin">("editor");
@@ -1852,7 +1904,12 @@ export default function App() {
   }, [buildCurrentProjectRecord, refreshHomeData, releaseActiveMediaMemory, showToast]);
 
   const handleCreateProject = useCallback(
-    async (opts: { name: string; aspectRatio: AspectRatio; isDemoMode?: boolean }) => {
+    async (opts: {
+      name: string;
+      aspectRatio: AspectRatio;
+      isDemoMode?: boolean;
+      channelMode?: ChannelModeId;
+    }) => {
       if (!showWelcome) {
         try {
           await saveProjectRecord(buildCurrentProjectRecord());
@@ -1861,9 +1918,14 @@ export default function App() {
         }
       }
       releaseActiveMediaMemory();
+      const targetMode = opts.channelMode ?? channelModeRef.current;
+      if (opts.channelMode) {
+        setChannelMode(opts.channelMode);
+        channelModeRef.current = opts.channelMode;
+      }
       const fresh = buildFreshProjectRecord({
         name: opts.name,
-        channelMode: channelModeRef.current,
+        channelMode: targetMode,
         aspectRatio: opts.aspectRatio,
         isDemoMode: opts.isDemoMode ?? false,
       });
@@ -2169,12 +2231,20 @@ export default function App() {
   );
 
   const handleCreateProjectWithFiles = useCallback(
-    async (files: File[], targetRatio: AspectRatio = "16:9") => {
+    async (
+      files: File[],
+      targetRatio: AspectRatio = "16:9",
+      opts?: { channelMode?: ChannelModeId; targetMinutes?: number; hasFacecam?: boolean }
+    ) => {
       const firstBase = files[0]?.name.replace(/\.[^/.]+$/, "") || "پروژه جدید";
+      if (opts?.targetMinutes && opts.targetMinutes > 0) {
+        setTargetMinutes(opts.targetMinutes);
+      }
       await handleCreateProject({
         name: firstBase.slice(0, 32),
         aspectRatio: targetRatio,
         isDemoMode: false,
+        channelMode: opts?.channelMode,
       });
       await handleImportMultipleFiles(files, targetRatio);
     },
@@ -4568,6 +4638,7 @@ export default function App() {
       })();
     },
     projectName,
+    offlineMode: runtimeMode === "offline",
     segments: state.segments,
     shortsCandidates,
     onShortsCandidatesChange: setShortsCandidates,
@@ -4582,6 +4653,11 @@ export default function App() {
           ? `موشن‌گرافیک (${plan.textOverlays.length} تیتر، ${plan.fxClips.length} افکت، ${plan.sfxEvents.length} صدا) اضافه شد.`
           : `لایه‌های موشن‌گرافیک با طرح جدید جایگزین شدند.`
       );
+    },
+    onChangeAspectRatio: (ratio: AspectRatio) => setAspectRatio(ratio),
+    onOpenExport: () => setExportOpen(true),
+    onInsertProductImage: (dataUrl: string, name: string) => {
+      handleUploadCustomMeme(dataUrl, name);
     },
     injectedHookText,
     onClearInjectedHook: () => setInjectedHookText(null),
@@ -5081,6 +5157,14 @@ export default function App() {
         onOpenAccount={() => setAccountModalOpen(true)}
         onExportClick={() => setExportOpen(true)}
         onOpenTadvinBin={() => openTadvinBinMode("analyze")}
+        onOpenGuide={() => {
+          setGuideOpen(true);
+          setHasGuideUpdate(false);
+        }}
+        hasGuideUpdate={hasGuideUpdate}
+        appThemeId={appThemeId}
+        onChangeAppTheme={handleChangeAppTheme}
+        onOpenStylePicker={() => setStylePickerOpen(true)}
         savedNotice={savedNotice}
         signedInLabel={
           authState.user
@@ -5742,6 +5826,8 @@ export default function App() {
           storageInfo={storageInfo}
           proxyDiskBytes={proxyDiskBytes}
           importingVault={importingVault}
+          offlineMode={runtimeMode === "offline"}
+          onSwitchMode={handleSwitchRuntimeMode}
           onStartEditing={(dontShowAgain) => {
             if (dontShowAgain) {
               try {
@@ -5754,17 +5840,35 @@ export default function App() {
           }}
           onOpenEditorTool={(tab, subTool) => {
             setShowWelcome(false);
+            if (tab === "ai" || tab === "motion" || tab === "shorts" || tab === "retention") {
+              setAiDrawerSubTab(tab);
+            }
             if (typeof window !== "undefined" && window.innerWidth < 1024) {
               openMobileSheet(tab, subTool);
             } else {
               if (subTool) setRequestedToolSubTab(subTool);
+              if (tab === "ai" || tab === "motion" || tab === "shorts" || tab === "retention") {
+                setDesktopRailKey("ai");
+              } else {
+                setDesktopRailKey(subTool ? `${tab}:${subTool}` : tab);
+              }
               setDesktopDrawerTab(tab);
             }
           }}
           onOpenTadvinBin={(tab) => openTadvinBinMode((tab as TadvinBinTab) || "analyze")}
+          onOpenGuide={() => {
+            setGuideOpen(true);
+            setHasGuideUpdate(false);
+          }}
+          hasGuideUpdate={hasGuideUpdate}
+          appThemeId={appThemeId}
+          onChangeAppTheme={handleChangeAppTheme}
+          onOpenStylePicker={() => setStylePickerOpen(true)}
           onSignIn={() => void authState.signInWithGoogle()}
           onCreateProject={(opts) => void handleCreateProject(opts)}
-          onCreateProjectWithFiles={(files, ratio) => void handleCreateProjectWithFiles(files, ratio)}
+          onCreateProjectWithFiles={(files, ratio, opts) =>
+            void handleCreateProjectWithFiles(files, ratio, opts)
+          }
           onOpenProject={(id) => void handleOpenProject(id)}
           onRenameProject={(id, name) => void handleRenameProject(id, name)}
           onMoveProjectToTrash={(id) => void handleMoveProjectToTrash(id)}
@@ -6021,6 +6125,72 @@ export default function App() {
       )}
 
 
+
+      <PWAUpdateBanner />
+
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <StudioGuideModal
+            open={guideOpen}
+            onClose={() => setGuideOpen(false)}
+            runtimeMode={runtimeMode}
+            onSwitchMode={handleSwitchRuntimeMode}
+            onOpenAiTab={(sub) => {
+              setGuideOpen(false);
+              setShowWelcome(false);
+              setAiDrawerSubTab(sub);
+              if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                openMobileSheet(sub);
+              } else {
+                setDesktopRailKey("ai");
+                setDesktopDrawerTab(sub);
+              }
+            }}
+            onOpenTadvinBin={() => {
+              setGuideOpen(false);
+              openTadvinBinMode("analyze");
+            }}
+            onOpenProjects={() => {
+              setGuideOpen(false);
+              setShowWelcome(true);
+            }}
+            onOpenStylePicker={() => {
+              setGuideOpen(false);
+              setStylePickerOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {stylePickerOpen && (
+        <Suspense fallback={null}>
+          <StylePickerModal
+            open={stylePickerOpen}
+            currentMode={channelMode}
+            onClose={() => setStylePickerOpen(false)}
+            onConfirmStyle={({ mode, customGoal, openAiAfter }) => {
+              setChannelMode(mode);
+              channelModeRef.current = mode;
+              setStylePickerOpen(false);
+              showToast(
+                customGoal
+                  ? `سبک پروژه به «${mode}» تغییر کرد و هدف ثبت شد.`
+                  : "سبک پروژه با موفقیت به‌روزرسانی شد."
+              );
+              if (openAiAfter) {
+                setShowWelcome(false);
+                setAiDrawerSubTab("ai");
+                if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                  openMobileSheet("ai");
+                } else {
+                  setDesktopRailKey("ai");
+                  setDesktopDrawerTab("ai");
+                }
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {toastMessage && (
         <div

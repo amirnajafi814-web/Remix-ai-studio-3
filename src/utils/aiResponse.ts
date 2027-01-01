@@ -220,6 +220,22 @@ export function sanitizeShortsList(
             timeOffset: round2(timeOffset),
             duration: round2(dur),
             text,
+            ...(typeof cap.style === "string" && cap.style.trim() ? { style: cap.style.trim().slice(0, 32) } : {}),
+            ...(typeof cap.customColor === "string" && /^#[0-9a-fA-F]{6}$/.test(cap.customColor.trim())
+              ? { customColor: cap.customColor.trim() }
+              : {}),
+            ...(typeof cap.fontFamily === "string" && cap.fontFamily.trim()
+              ? { fontFamily: cap.fontFamily.trim().slice(0, 48) }
+              : {}),
+            ...(Number.isFinite(Number(cap.scale))
+              ? { scale: round2(clampNum(cap.scale, 0.7, 1.8, 1.05)) }
+              : {}),
+            ...(typeof cap.animIn === "string" && cap.animIn.trim()
+              ? { animIn: cap.animIn.trim().slice(0, 32) }
+              : {}),
+            ...(typeof cap.animOut === "string" && cap.animOut.trim()
+              ? { animOut: cap.animOut.trim().slice(0, 32) }
+              : {}),
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
@@ -262,6 +278,28 @@ export function sanitizeShortsList(
               typeof sf.label === "string" && sf.label.trim()
                 ? sf.label.trim().slice(0, 40)
                 : sfxId,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null)
+        .slice(0, 10);
+
+      const transitionsRaw = Array.isArray(s.transitions) ? s.transitions : [];
+      const transitions = transitionsRaw
+        .map((trItem) => {
+          if (!trItem || typeof trItem !== "object") return null;
+          const tr = trItem as Record<string, unknown>;
+          const transition =
+            typeof tr.transition === "string" && tr.transition.trim()
+              ? tr.transition.trim().slice(0, 32)
+              : "";
+          if (!transition || transition === "cut") return null;
+          return {
+            timeOffset: round2(clampNum(tr.timeOffset, 0, Math.max(0, clipLen - 0.2), 1)),
+            transition,
+            label:
+              typeof tr.label === "string" && tr.label.trim()
+                ? tr.label.trim().slice(0, 36)
+                : transition,
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null)
@@ -314,6 +352,7 @@ export function sanitizeShortsList(
         captions,
         memes,
         sfx,
+        ...(transitions.length > 0 ? { transitions } : {}),
       };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null)

@@ -63,8 +63,8 @@ export const STUDIO_REASONING_CANDIDATES: ModelCandidate[] = [
 ];
 
 export const STUDIO_FAST_CANDIDATES: ModelCandidate[] = [
+  { model: "gemini-3.5-flash-lite", thinkingLevel: "minimal" },
   { model: "gemini-helium", thinkingLevel: "low" },
-  { model: "gemini-3.5-flash-lite", thinkingLevel: "low" },
 ];
 
 const STRUCTURED_REPORT_SCHEMA = {
@@ -354,7 +354,9 @@ export async function createInteractionWithFallback(
 
   for (let i = 0; i < candidates.length; i++) {
     const candidate = candidates[i];
-    // Retry transient errors once per candidate before moving to fallback model
+    const hasFallback = i < candidates.length - 1;
+    // Cap first-attempt timeout when a fallback model exists so users never wait 160s on a stalled model
+    const attemptTimeoutMs = hasFallback ? Math.min(timeoutMs, 32_000) : timeoutMs;
     for (let attempt = 0; attempt < 2; attempt++) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -377,7 +379,7 @@ export async function createInteractionWithFallback(
               const err = new Error("timeout") as Error & { status?: number };
               err.status = 504;
               reject(err);
-            }, timeoutMs);
+            }, attemptTimeoutMs);
           }),
         ]);
         if (timer) clearTimeout(timer);
@@ -390,18 +392,19 @@ export async function createInteractionWithFallback(
         const errStatus = (err as { status?: number })?.status;
         const isModelUnavailable =
           errStatus === 404 || /not[_\s-]?found|does not exist|unsupported model/i.test(errMsg);
+        const isTimeout = errStatus === 504 || /timeout|timed out/i.test(errMsg);
+        const isRateLimit = errStatus === 429 || /429|resource_exhausted|quota/i.test(errMsg);
         console.warn(`[AI:${label}] ${candidate.model} attempt ${attempt + 1}/2 failed`, {
           retryable,
           isModelUnavailable,
+          isTimeout,
+          isRateLimit,
           message: errMsg.slice(0, 180),
         });
         if (!retryable) throw err;
-        // Do not wait/retry the same missing model — switch immediately to fallback candidate
-        if (isModelUnavailable) break;
-        // On quota/rate-limit (429), jump straight to next candidate if we have a fallback model
-        const isRateLimit = errStatus === 429 || /429|resource_exhausted|quota/i.test(errMsg);
-        if (isRateLimit && i < candidates.length - 1) break;
-        const waitMs = 450 * Math.pow(2, attempt) + Math.floor(Math.random() * 180);
+        // Immediately switch to next candidate on missing model, rate limit, or timeout when fallback exists
+        if (isModelUnavailable || (hasFallback && (isRateLimit || isTimeout))) break;
+        const waitMs = 350 * Math.pow(2, attempt) + Math.floor(Math.random() * 140);
         await new Promise((r) => setTimeout(r, waitMs));
       }
     }

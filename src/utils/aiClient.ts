@@ -38,29 +38,54 @@ export async function postAiJson<T = Record<string, unknown>>(
   }, timeoutMs);
 
   try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: ctrl.signal,
-      body: JSON.stringify(payload),
-    });
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+          body: JSON.stringify(payload),
+        });
 
-    const rawText = await res.text();
-    const parsed = safeParseJsonObject(rawText);
+        const rawText = await res.text();
+        const parsed = safeParseJsonObject(rawText);
 
-    if (!res.ok) {
-      const serverErr =
-        parsed && typeof parsed.error === "string" ? parsed.error : "";
-      throw new Error(
-        serverErr || mapFriendlyAiError(res.status, rawText.slice(0, 120), contextLabel)
-      );
+        if (!res.ok) {
+          const isTransientHttp = res.status === 502 || res.status === 503;
+          if (isTransientHttp && attempt === 0 && !ctrl.signal.aborted) {
+            await new Promise((r) => window.setTimeout(r, 420));
+            continue;
+          }
+          const serverErr =
+            parsed && typeof parsed.error === "string" ? parsed.error : "";
+          throw new Error(
+            serverErr || mapFriendlyAiError(res.status, rawText.slice(0, 120), contextLabel)
+          );
+        }
+
+        if (!parsed) {
+          if (attempt === 0 && !ctrl.signal.aborted) {
+            await new Promise((r) => window.setTimeout(r, 320));
+            continue;
+          }
+          throw new Error(`پاسخ نامعتبر از سرور ${contextLabel} دریافت شد. لطفاً دوباره امتحان کنید.`);
+        }
+
+        return parsed as T;
+      } catch (err: unknown) {
+        lastError = err;
+        const isNetBlip =
+          err instanceof Error &&
+          /Failed to fetch|NetworkError|Load failed/i.test(err.message);
+        if (isNetBlip && attempt === 0 && !ctrl.signal.aborted && !timedOut) {
+          await new Promise((r) => window.setTimeout(r, 420));
+          continue;
+        }
+        throw err;
+      }
     }
-
-    if (!parsed) {
-      throw new Error(`پاسخ نامعتبر از سرور ${contextLabel} دریافت شد. لطفاً دوباره امتحان کنید.`);
-    }
-
-    return parsed as T;
+    throw lastError;
   } catch (err: unknown) {
     if (timedOut) {
       throw new Error(mapFriendlyAiError(504, "timeout", contextLabel));

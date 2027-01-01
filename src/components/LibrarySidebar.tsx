@@ -247,7 +247,11 @@ interface LibrarySidebarProps {
   onClearActiveStyleBridge?: () => void;
   onOpenTadvinBin?: (tab?: "analyze" | "guide" | "references") => void;
   onApplyMotionGraphics?: (plan: MotionGraphicsPlan, mode: "append" | "replace") => void;
+  onChangeAspectRatio?: (ratio: "16:9" | "9:16" | "1:1") => void;
+  onOpenExport?: () => void;
+  onInsertProductImage?: (dataUrl: string, name: string) => void;
   aspectRatio?: string;
+  offlineMode?: boolean;
   fxCount?: number;
   memeCount?: number;
   sfxCount?: number;
@@ -377,7 +381,11 @@ export function LibrarySidebar({
   onClearActiveStyleBridge,
   onOpenTadvinBin,
   onApplyMotionGraphics,
+  onChangeAspectRatio,
+  onOpenExport,
+  onInsertProductImage,
   aspectRatio = "16:9",
+  offlineMode = false,
   fxCount = 0,
   memeCount = 0,
   sfxCount = 0,
@@ -996,8 +1004,12 @@ export function LibrarySidebar({
             duration={duration}
             channelMode={channelMode}
             segments={segments}
+            offlineMode={offlineMode}
             captureKeyframes={captureKeyframes}
             onApplyPlan={(plan, mode) => onApplyMotionGraphics?.(plan, mode)}
+            onChangeAspectRatio={(r) => onChangeAspectRatio?.(r)}
+            onOpenExport={onOpenExport}
+            onInsertProductImage={onInsertProductImage}
           />
         )}
 
@@ -1008,6 +1020,7 @@ export function LibrarySidebar({
             segments={segments}
             textOverlays={textOverlays}
             injectedHookText={injectedHookText}
+            offlineMode={offlineMode}
             onClearInjectedHook={() => onClearInjectedHook?.()}
             candidates={shortsCandidates}
             onCandidatesChange={(next) => onShortsCandidatesChange?.(next)}

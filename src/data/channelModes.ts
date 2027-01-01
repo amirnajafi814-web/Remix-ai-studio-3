@@ -494,6 +494,40 @@ export const CHANNEL_MODES: ChannelModeConfig[] = [
     aiPersonaHint:
       "ویدیوی آشپزی و تست غذا با رنگ گرم و اشتهاآور، تایم‌لپس منظم و واکنش واقعی هنگام تست طعم.",
   },
+  {
+    id: "comedy",
+    name: "کمدی و میم",
+    shortName: "کمدی و میم",
+    tagline: "جامپ‌کات سریع، پانچ‌لاین، میم‌های بجا، زوم شوک و افکت‌های صوتی طنز",
+    defaultProjectName: "تدوین کمدی و میم خنده‌دار",
+    defaultSubTopic: "جامپ‌کات تیز + پانچ زوم + میم و افکت صوتی",
+    defaultCustomText: "صبر کن این دیگه چی بود؟ 😂",
+    aiPromptPlaceholder:
+      "مثلاً: جاهای کند را کات تند بزن، روی پانچ‌لاین‌ها زوم شوک، میم، اسلوموشن سیاه‌سفید و افکت با دام تس بذار...",
+    accentHex: "#FACC15",
+    defaultCategories: ["laugh", "fail", "climax", "reaction", "intro", "dialogue", "other"],
+    priorities: [
+      { id: "punchline", label: "پانچ‌لاین‌ها و اوج طنز" },
+      { id: "reactions", label: "واکنش‌های چهره و سوتی‌ها" },
+      { id: "memes_sfx", label: "میم، زوم شوک و افکت صوتی" },
+    ],
+    defaultSelectedPriorities: ["punchline", "reactions", "memes_sfx"],
+    quickCommands: [
+      {
+        label: "ادیت کامل کمدی و میم",
+        prompt:
+          "مثل تدوینگر کمدی یوتیوب ادیت بزن: ویدیو را به برش‌های کوتاه و ریتمیک تبدیل کن، سکوت‌های اضافی را حذف کن، روی سوتی و پانچ‌لاین زوم شوک، میم طنز، زیرنویس درشت فارسی و افکت‌های صوتی با دام تس/ووش/بوم بگذار.",
+      },
+      {
+        label: "فریز سیاه‌سفید روی سوتی",
+        prompt:
+          "روی خنده‌دارترین لحظات اسلوموشن و فیلتر noir (سیاه‌سفید) بزن، افکت mp3_wasted یا mp3_sad_violin اضافه کن و جامپ‌کات‌های تند بچین.",
+      },
+    ],
+    imageIdeaHint: "میم واکنشی، تیتر کمیک با حاشیه ضخیم، برچسب WASTED یا ری‌اکشن کارتونی",
+    aiPersonaHint:
+      "تدوینگر تخصصی کمدی و میم با تایمینگ تیز، جامپ‌کات‌های سریع، پانچ زوم روی صورت، میم‌های هوشمندانه، افکت صوتی طنز و زیرنویس درشت خوانا.",
+  },
 ];
 
 export function getChannelModeConfig(modeId?: string | null): ChannelModeConfig {

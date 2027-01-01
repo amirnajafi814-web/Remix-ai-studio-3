@@ -38,16 +38,24 @@ interface SelectedMp4VideoCodec {
 
 const AVC_PROFILES_BY_RES: Record<ExportResolution, string[]> = {
   source: ["avc1.64003e", "avc1.64003c", "avc1.640033", "avc1.64002a", "avc1.4d002a", "avc1.4d0028"],
+  "240p": ["avc1.42001e", "avc1.4d001e", "avc1.64001e"],
+  "360p": ["avc1.42001f", "avc1.4d001f", "avc1.64001f"],
+  "480p": ["avc1.42001f", "avc1.4d001f", "avc1.4d0028"],
   "720p": ["avc1.4d0028", "avc1.640028", "avc1.42001f"],
   "1080p": ["avc1.64002a", "avc1.4d002a", "avc1.42002a"],
+  "2k": ["avc1.640032", "avc1.640033", "avc1.4d0032"],
   "4k": ["avc1.640033", "avc1.640034", "avc1.4d0033"],
   "8k": ["avc1.64003c", "avc1.64003d", "avc1.64003e", "avc1.4d003c"],
 };
 
 const HEVC_PROFILES_BY_RES: Record<ExportResolution, string[]> = {
   source: ["hvc1.1.6.L186.B0", "hvc1.1.6.L180.B0", "hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L120.B0", "hev1.1.6.L120.90"],
+  "240p": ["hvc1.1.6.L63.B0", "hvc1.1.6.L93.B0"],
+  "360p": ["hvc1.1.6.L90.B0", "hvc1.1.6.L93.B0"],
+  "480p": ["hvc1.1.6.L93.B0", "hev1.1.6.L93.90"],
   "720p": ["hvc1.1.6.L93.B0", "hev1.1.6.L93.90", "hvc1.1.6.L120.B0", "hev1.1.6.L120.90"],
   "1080p": ["hvc1.1.6.L120.B0", "hev1.1.6.L120.90", "hvc1.1.6.L123.B0", "hev1.1.6.L123.90"],
+  "2k": ["hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L123.B0"],
   "4k": ["hvc1.1.6.L150.B0", "hev1.1.6.L150.90", "hvc1.1.6.L153.B0", "hev1.1.6.L153.90"],
   "8k": ["hvc1.1.6.L180.B0", "hev1.1.6.L180.90", "hvc1.1.6.L183.B0", "hev1.1.6.L183.90", "hvc1.1.6.L186.B0", "hev1.1.6.L186.90"],
 };
